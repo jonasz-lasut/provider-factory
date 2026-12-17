@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/signal"
@@ -36,6 +37,7 @@ type cli struct {
 	} `cmd:"" help:"Release nightly builds."`
 	Bump struct {
 		Next nextCmd `cmd:"" help:"Show which version of the Terraform provider comes next. Changes nothing."`
+		Pin  pinCmd  `cmd:"" help:"Write the next version to the Makefile and go.mod of a checkout."`
 	} `cmd:"" help:"Update the Terraform provider."`
 	Issue struct {
 		Next issueCmd `cmd:"" help:"Show what the factory does with an issue, and why. Changes nothing."`
@@ -210,33 +212,37 @@ type nextCmd struct {
 	Token string `env:"GITHUB_TOKEN,GH_TOKEN" help:"GitHub token, only to raise the rate limit." placeholder:"TOKEN"`
 }
 
+func (cmd nextCmd) next(ctx context.Context, p profile.Profile, repo *git.Repo) (bump.Target, error) {
+	makefile, err := repo.Show(ctx, p.Branch, "Makefile")
+	if err != nil {
+		return bump.Target{}, err
+	}
+	owner, name, _ := strings.Cut(p.TerraformProvider.Repository, "/")
+	upstream, err := forge.New(owner, name, cmd.Token)
+	if err != nil {
+		return bump.Target{}, err
+	}
+	releases, err := upstream.Releases(ctx)
+	if err != nil {
+		return bump.Target{}, err
+	}
+	next, err := bump.Next(impact.Variable(makefile, p.TerraformProvider.VersionVariable), releases)
+	if err != nil || next.To == "" {
+		return next, err
+	}
+	next.Commit, err = upstream.Tag(ctx, next.Releases[len(next.Releases)-1])
+	return next, err
+}
+
 func (cmd nextCmd) Run(ctx context.Context, c *cli) error {
 	p, repo, cleanup, err := cmd.open(ctx, c)
 	if err != nil {
 		return err
 	}
 	defer cleanup()
-	makefile, err := repo.Show(ctx, p.Branch, "Makefile")
+	next, err := cmd.next(ctx, p, repo)
 	if err != nil {
 		return err
-	}
-	owner, name, _ := strings.Cut(p.TerraformProvider.Repository, "/")
-	upstream, err := forge.New(owner, name, cmd.Token)
-	if err != nil {
-		return err
-	}
-	releases, err := upstream.Releases(ctx)
-	if err != nil {
-		return err
-	}
-	next, err := bump.Next(impact.Variable(makefile, p.TerraformProvider.VersionVariable), releases)
-	if err != nil {
-		return err
-	}
-	if next.To != "" {
-		if next.Commit, err = upstream.Tag(ctx, next.Releases[len(next.Releases)-1]); err != nil {
-			return err
-		}
 	}
 	return cmd.print(next, func() {
 		if next.To == "" {
@@ -245,6 +251,30 @@ func (cmd nextCmd) Run(ctx context.Context, c *cli) error {
 		}
 		fmt.Printf("%s -> %s\n  commit    %s\n  releases  %s\n  major     %t\n", next.From, next.To, next.Commit, strings.Join(next.Releases, ", "), next.Major)
 	})
+}
+
+type pinCmd struct{ nextCmd }
+
+func (cmd pinCmd) Run(ctx context.Context, c *cli) error {
+	if cmd.Checkout == "" {
+		return errors.New("--checkout is required: the files are written there")
+	}
+	p, repo, cleanup, err := cmd.open(ctx, c)
+	if err != nil {
+		return err
+	}
+	defer cleanup()
+	next, err := cmd.next(ctx, p, repo)
+	if err != nil {
+		return err
+	}
+	if next.To == "" {
+		return fmt.Errorf("%s is the latest version", next.From)
+	}
+	if err := bump.Pin(cmd.Checkout, p.TerraformProvider, next); err != nil {
+		return err
+	}
+	return cmd.print(next, func() { fmt.Printf("pinned %s at %s\n", next.To, next.Commit) })
 }
 
 type commits struct {

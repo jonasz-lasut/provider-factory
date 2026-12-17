@@ -1,0 +1,252 @@
+name: Change
+run-name: ${{ inputs.kind == 'issue' && 'Solve issue' || 'Revise pull request' }} ${{ inputs.number }} of ${{ inputs.provider }}
+
+# Solves an issue with a pull request, or answers the comments of maintainers on
+# a pull request of the factory. Claude works in a job without access to GitHub.
+# A second job checks the result and publishes it as the app.
+
+on:
+  workflow_dispatch:
+    inputs:
+      provider:
+        description: Directory in providers/
+        required: true
+        default: anthropic
+      kind:
+        description: What to work on
+        type: choice
+        options: [issue, pull-request]
+        required: true
+      number:
+        description: Number of the issue or the pull request
+        required: true
+      model:
+        description: Model ID
+        default: claude-opus-5-5
+      budget:
+        description: Most that Claude may cost, in USD
+        default: "5"
+      dry-run:
+        description: Show the result instead of publishing it
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: change-${{ inputs.provider }}-${{ inputs.number }}
+
+env:
+  PROVIDER: ${{ inputs.provider }}
+  KIND: ${{ inputs.kind }}
+  NUMBER: ${{ inputs.number }}
+  FACTORY_APP_SLUG: ${{ vars.FACTORY_APP_SLUG }}
+  # The commits belong to the app. The number is the ID of its bot account.
+  FACTORY_COMMIT_EMAIL: 370263055+provider-factory-jlasut[bot]@users.noreply.github.com
+
+# The default shell doesn't notice a failure in front of a pipe.
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  work:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      ready: ${{ steps.next.outputs.ready }}
+      start: ${{ steps.prompt.outputs.start }}
+      seen: ${{ steps.prompt.outputs.seen }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: factory-source
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: factory-source/go.mod
+          cache-dependency-path: factory-source/go.sum
+
+      - name: Build the factory command
+        run: |
+          cd factory-source
+          mkdir -p "$RUNNER_TEMP/bin" "$RUNNER_TEMP/work"
+          go build -o "$RUNNER_TEMP/bin/factory" ./cmd/factory
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          echo "FACTORY_HOME=$PWD" >> "$GITHUB_ENV"
+          echo "WORK=$RUNNER_TEMP/work" >> "$GITHUB_ENV"
+
+      - name: Decide
+        id: next
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          factory change next "$PROVIDER" "$KIND" "$NUMBER" --json | tee "$WORK/next.json"
+          jq -r '"ready: \(.ready), \(.reason)"' "$WORK/next.json" >> "$GITHUB_STEP_SUMMARY"
+          profile="$FACTORY_HOME/providers/$PROVIDER/profile.yaml"
+          {
+            echo "ready=$(jq -r 'if .ready then "true" else "" end' "$WORK/next.json")"
+            echo "branch=$(jq -r .branch "$WORK/next.json")"
+            echo "ref=$(jq -r .start "$WORK/next.json")"
+            echo "base=$(yq .branch "$profile")"
+            echo "repository=$(yq .repository "$profile")"
+            echo "upstream=$(yq .terraformProvider.repository "$profile")"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.next.outputs.ready
+        with:
+          repository: ${{ steps.next.outputs.repository }}
+          ref: ${{ steps.next.outputs.ref }}
+          path: provider
+          fetch-depth: 0
+          submodules: true
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: steps.next.outputs.ready
+        with:
+          go-version-file: provider/go.mod
+          cache-dependency-path: provider/go.sum
+
+      - name: Write the instructions
+        id: prompt
+        if: steps.next.outputs.ready
+        working-directory: provider
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          UPSTREAM: ${{ steps.next.outputs.upstream }}
+          BRANCH: ${{ steps.next.outputs.branch }}
+          BASE: ${{ steps.next.outputs.base }}
+        run: |
+          git config user.name "provider-factory-jlasut[bot]"
+          git config user.email "$FACTORY_COMMIT_EMAIL"
+          git switch --force-create "$BRANCH"
+          git branch --force "$BASE" "origin/$BASE"
+          git clone --quiet "https://github.com/$UPSTREAM" "$WORK/upstream"
+          make provider-source
+          go install golang.org/x/tools/cmd/goimports
+          factory change prompt "$PROVIDER" "$KIND" "$NUMBER" --checkout . --work "$WORK" > "$WORK/prompt.md"
+          {
+            echo "file=$WORK/prompt.md"
+            echo "schema=$(jq -c . "$FACTORY_HOME/prompts/change.schema.json")"
+            echo "start=$(cat "$WORK/start")"
+            echo "seen=$(cat "$WORK/seen")"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Work
+        id: claude
+        if: steps.next.outputs.ready
+        timeout-minutes: 75
+        uses: ./factory-source/.github/actions/claude
+        with:
+          directory: ${{ github.workspace }}/provider
+          prompt-file: ${{ steps.prompt.outputs.file }}
+          schema: ${{ steps.prompt.outputs.schema }}
+          model: ${{ inputs.model }}
+          budget: ${{ inputs.budget }}
+          federation-rule-id: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
+          organization-id: ${{ secrets.ANTHROPIC_ORGANIZATION_ID }}
+          service-account-id: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
+          workspace-id: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
+
+      - name: Pack the result
+        id: pack
+        if: always() && steps.claude.outcome != 'skipped'
+        env:
+          REPORT: ${{ steps.claude.outputs.answer }}
+          LOG: ${{ steps.claude.outputs.log }}
+          START: ${{ steps.prompt.outputs.start }}
+        run: |
+          mkdir -p result
+          if [ -n "$LOG" ]; then
+            jq -r '.[] | select(.type == "result") | "Claude: \(.total_cost_usd * 100 | round / 100) USD, \(.num_turns) turns, \(.duration_ms / 60000 | round) minutes, \(.subtype)"' "$LOG" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+          printf '%s' "$REPORT" > result/report.json
+          git -C provider status --short | tee result/uncommitted.txt
+          git -C provider log --oneline "$START..HEAD"
+          # There's nothing to pack if the comments only needed an answer.
+          if [ "$(git -C provider rev-list --count "$START..HEAD")" != 0 ]; then
+            git -C provider bundle create "$PWD/result/branch.bundle" "$START..HEAD"
+          fi
+          jq -e .summary result/report.json
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && steps.pack.outcome != 'skipped'
+        with:
+          name: result
+          path: result
+          retention-days: 14
+
+  # The app's token is only here. Nothing from the branch runs in this job.
+  publish:
+    needs: work
+    if: needs.work.outputs.ready
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Build the factory command
+        run: go build -o factory ./cmd/factory
+
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: result
+          path: result
+
+      - name: Read the branch
+        id: branch
+        env:
+          START: ${{ needs.work.outputs.start }}
+        run: |
+          repository=$(yq .repository "providers/$PROVIDER/profile.yaml")
+          echo "owner=${repository%/*}" >> "$GITHUB_OUTPUT"
+          echo "name=${repository#*/}" >> "$GITHUB_OUTPUT"
+          git clone --quiet --bare "https://github.com/$repository" provider.git
+          if [ -f result/branch.bundle ]; then
+            git -C provider.git fetch --quiet "$PWD/result/branch.bundle" HEAD:refs/heads/result
+          else
+            git -C provider.git update-ref refs/heads/result "$START"
+          fi
+
+      # The token is limited to one repository and expires after an hour.
+      - name: Create a token for the provider repository
+        id: token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.FACTORY_APP_CLIENT_ID }}
+          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+          owner: ${{ steps.branch.outputs.owner }}
+          repositories: ${{ steps.branch.outputs.name }}
+          permission-contents: write
+          permission-issues: write
+          permission-pull-requests: write
+
+      - name: Publish
+        env:
+          GITHUB_TOKEN: ${{ steps.token.outputs.token }}
+          START: ${{ needs.work.outputs.start }}
+          SEEN: ${{ needs.work.outputs.seen }}
+          DRY_RUN: ${{ inputs.dry-run && '--dry-run' || '' }}
+        run: |
+          # Nothing in the text can be a command for the runner.
+          stop=$(openssl rand -hex 16)
+          echo "::stop-commands::$stop"
+          publish() {
+            ./factory change publish "$PROVIDER" "$KIND" "$NUMBER" --checkout provider.git --head result --start "$START" --seen "$SEEN" --report result/report.json "$@"
+          }
+          publish --dry-run | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ -z "$DRY_RUN" ]; then publish; fi

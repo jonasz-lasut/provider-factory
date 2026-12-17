@@ -1,0 +1,48 @@
+name: Poll
+
+# Looks for new issues and for comments of maintainers, and starts the workflows
+# that handle them. It only reads from GitHub, and Claude doesn't run here.
+
+on:
+  schedule:
+    # Off the full hour, when GitHub is slow to start schedules.
+    - cron: "7,22,37,52 * * * *"
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: Only show what would start
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency: poll
+
+# The default shell doesn't notice a failure in front of a pipe.
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  poll:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      # To start the other workflows of this repository.
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Look for work
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          FACTORY_APP_SLUG: ${{ vars.FACTORY_APP_SLUG }}
+          START: ${{ !inputs.dry-run && '--start' || '' }}
+        run: go run ./cmd/factory poll ${START:+"$START"} | tee -a "$GITHUB_STEP_SUMMARY"

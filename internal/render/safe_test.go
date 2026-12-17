@@ -26,6 +26,9 @@ func TestSafe(t *testing.T) {
 		"OwnIssue":      {args: "see #1", want: want{Text: "see #1"}},
 		"Marker":        {args: "<!-- factory:triage -->", want: want{Err: true}},
 		"Tests":         {args: "`/test-examples=\"a.yaml\"`", want: want{Text: "`/\u200btest-examples=\"a.yaml\"`"}},
+		"EscapedTwice":  {args: `One.\n\n- set \"a\" in ` + "`b: \\\"c\\\"`" + `\n- by @d`, want: want{Text: "One.\n\n- set \"a\" in `b: \"c\"`\n- by @\u200bd"}},
+		"EscapedPartly": {args: "One.\n- two\\n- `a\\nb`", want: want{Text: "One.\n- two\n- `a\\nb`"}},
+		"EscapeInCode":  {args: "Ends with `\\n`.", want: want{Text: "Ends with `\\n`."}},
 		"TooLong":       {args: strings.Repeat("a", MaxText+1), want: want{Err: true}},
 	}
 	for name, tc := range cases {

@@ -46,7 +46,7 @@ When there are commits, you are done when all of these hold:
 
 # Your report
 
-Return it as the structured output. All texts are Markdown and are published. Those of the description go below headings of the third level, so start yours at the fourth (`####`).
+Return it as the structured output. All texts are Markdown and are published. Those of the description go below headings of the third level, so start yours at the fourth (`####`). Every text has its heading already: don't begin with one that repeats it, such as "Summary".
 {{ if .Revise }}
 - `replies`: exactly one answer for each new comment, with its number in `comment`. Start with what was done or the answer. Say what a decision changes, also if that's only the description. A few sentences at most.
 - `summary`, `upgrade`, `tested`, `open` and `resources` make up the new description, which replaces the old one. Start from what `description.md` says, keep what's still true, and describe the whole pull request and not only this round. Lists of breaking changes, releases, examples and untested resources are added automatically, so leave them out.

@@ -27,7 +27,34 @@ func Safe(markdown string) (string, error) {
 	case strings.Contains(markdown, "<!--"):
 		return "", errors.New("the text has a hidden comment")
 	}
-	return strings.TrimSpace(quiet(markdown)), nil
+	return strings.TrimSpace(quiet(unescape(markdown))), nil
+}
+
+var escapes = strings.NewReplacer(`\\`, `\`, `\n`, "\n", `\t`, "\t", `\"`, `"`)
+
+// unescape repairs a text that a worker escaped twice, so that it has \n instead
+// of line breaks. In a text with real line breaks, code can mean it.
+func unescape(markdown string) string {
+	if !strings.Contains(code.ReplaceAllString(markdown, ""), `\n`) {
+		return markdown
+	}
+	if !strings.Contains(markdown, "\n") {
+		return escapes.Replace(markdown)
+	}
+	return outsideCode(markdown, escapes.Replace)
+}
+
+// outsideCode changes a text except for its code.
+func outsideCode(markdown string, change func(string) string) string {
+	var b strings.Builder
+	end := 0
+	for _, span := range code.FindAllStringIndex(markdown, -1) {
+		b.WriteString(change(markdown[end:span[0]]))
+		b.WriteString(markdown[span[0]:span[1]])
+		end = span[1]
+	}
+	b.WriteString(change(markdown[end:]))
+	return b.String()
 }
 
 // Quote shows the start of what a person wrote, without any effect.
@@ -51,15 +78,7 @@ const longestQuote = 200
 func quiet(markdown string) string {
 	// A comment with this command starts tests, also if it's in a code block.
 	markdown = strings.ReplaceAll(markdown, "/test-examples", "/\u200btest-examples")
-	var b strings.Builder
-	end := 0
-	for _, span := range code.FindAllStringIndex(markdown, -1) {
-		b.WriteString(unlink(markdown[end:span[0]]))
-		b.WriteString(markdown[span[0]:span[1]])
-		end = span[1]
-	}
-	b.WriteString(unlink(markdown[end:]))
-	return b.String()
+	return outsideCode(markdown, unlink)
 }
 
 // unlink keeps GitHub from making a mention or a cross-reference. Links through

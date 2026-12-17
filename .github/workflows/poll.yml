@@ -1,13 +1,16 @@
 name: Poll
+# The job that starts the next poll finds the latest one by this name.
+run-name: Poll${{ inputs.dry-run && ' (dry run)' || '' }}
 
 # Looks for new issues, comments of maintainers and releases of the Terraform
 # provider, and starts the workflows that handle them. It only reads from GitHub,
 # and Claude doesn't run here.
 
 on:
+  # Only a fallback: the last job starts the next poll. GitHub starts schedules hours
+  # late or not at all, see https://github.com/orgs/community/discussions/215774.
   schedule:
-    # Off the full hour, when GitHub is slow to start schedules.
-    - cron: "7,22,37,52 * * * *"
+    - cron: "37 * * * *"
   workflow_dispatch:
     inputs:
       dry-run:
@@ -17,8 +20,6 @@ on:
 
 permissions: {}
 
-concurrency: poll
-
 # The default shell doesn't notice a failure in front of a pipe.
 defaults:
   run:
@@ -26,6 +27,8 @@ defaults:
 
 jobs:
   poll:
+    # Not for the whole workflow, or a run that waits for the next poll blocks others.
+    concurrency: poll
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -47,3 +50,40 @@ jobs:
           FACTORY_APP_SLUG: ${{ vars.FACTORY_APP_SLUG }}
           START: ${{ !inputs.dry-run && '--start' || '' }}
         run: go run ./cmd/factory poll ${START:+"$START"} | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # Waits, then starts the next poll. The time to wait is the wait timer of the
+  # environment, which takes no runner. Only the latest poll goes on, so there's one
+  # chain however many polls start by hand or by the schedule.
+  next:
+    needs: poll
+    if: ${{ !cancelled() && !inputs.dry-run }}
+    environment:
+      name: poll-interval
+      deployment: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      # GitHub creates a missing environment without a timer, and the polls would
+      # follow each other without a pause.
+      - name: Check that the timer works
+        run: |
+          created=$(gh api "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID" --jq '.created_at | fromdateiso8601')
+          if (( $(date +%s) - created < 300 )); then
+            echo "::error::The environment poll-interval has no wait timer. See the README."
+            exit 1
+          fi
+
+      - name: Start the next poll
+        run: |
+          latest=$(gh run list --workflow poll.yml --limit 50 --json databaseId,displayTitle \
+            --jq '[.[] | select(.displayTitle == "Poll") | .databaseId] | max')
+          if [[ "$latest" != "$GITHUB_RUN_ID" ]]; then
+            echo "Run $latest is newer and starts the next poll." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          gh workflow run poll.yml

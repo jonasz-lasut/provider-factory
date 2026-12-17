@@ -31,6 +31,30 @@ update of the [known upjet bugs](#knowledge). Each flow is a workflow in
 [`.github/workflows/`](.github/workflows). All of them can also be started by hand, and
 the same rules apply.
 
+### The poll starts itself
+
+GitHub's `schedule` trigger is too unreliable for a 15-minute interval. The docs only
+promise that a run
+[can be delayed or dropped](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule).
+In December 2026, an hourly schedule in another repository ran 14 times in a week, 6 to
+15 hours apart, and the one of the poll didn't start once in its first four hours.
+[Other](https://github.com/orgs/community/discussions/215774)
+[users](https://github.com/orgs/community/discussions/215300) report the same.
+
+So each poll ends with a job that waits and then starts the next poll. The wait is the
+timer of the environment `poll-interval`, which takes no runner and isn't billed. Only
+the latest poll starts another one, so a poll started by hand doesn't add a second
+chain. The hourly schedule is still there, to restart the chain if it breaks.
+
+```shell
+# Create the timer. 14 minutes and the poll itself make about 15.
+gh api -X PUT repos/jonasz-lasut/provider-factory/environments/poll-interval -F wait_timer=14
+# Stop the polls.
+gh workflow disable poll.yml
+# Start them again.
+gh workflow enable poll.yml && gh workflow run poll.yml
+```
+
 ## What maintainers do
 
 Maintainers are the people named in `CODEOWNERS` or `OWNERS.md` of the provider
@@ -117,7 +141,8 @@ A nightly is a pre-release of the next minor version from `main`, such as
 The notes cover everything since the last minor release, and Claude isn't involved.
 Stable releases, patches and backports are up to the maintainers.
 
-So far, this flow has only had a dry run. The plan is to run it once a day.
+So far, this flow has only had a dry run. The plan is to run it once a day. GitHub can
+start a daily schedule [most of a day late](#the-poll-starts-itself).
 
 ## Rules
 

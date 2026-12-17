@@ -1,5 +1,5 @@
-// Package poll decides which work the factory starts. It runs on a schedule and
-// keeps no state: what's done shows on GitHub, and what's tried in the list of
+// Package poll decides which work the factory starts. It runs every few minutes
+// and keeps no state: what's done shows on GitHub, and what's tried in the list of
 // workflow runs.
 package poll
 
@@ -65,7 +65,7 @@ type Run struct {
 // Window is how far back the runs count.
 const Window = 7 * day
 
-// Limits of what starts. Claude costs money, and nobody watches a schedule.
+// Limits of what starts. Claude costs money, and nobody watches the poll.
 const (
 	MaxRuns     = 25 // All runs within a day.
 	MaxPerTask  = 6  // Runs of one task within a day.

@@ -7,7 +7,7 @@ name: Poll
 on:
   schedule:
     # Off the full hour, when GitHub is slow to start schedules.
-    - cron: "17 * * * *"
+    - cron: "7,22,37,52 * * * *"
   workflow_dispatch:
     inputs:
       dry-run:

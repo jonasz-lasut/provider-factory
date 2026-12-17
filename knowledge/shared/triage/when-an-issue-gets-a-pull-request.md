@@ -13,14 +13,17 @@ says anything but `implement`.
 | Anyone else | High | Triage comment, then wait for the approval |
 | Anyone | Low | Triage comment and `needs:maintainer-intervention`, no pull request |
 
-**The approval** is the label `factory:approved`, added by a person from `CODEOWNERS`
-or `OWNERS.md`. The same label from somebody else doesn't count.
+**The approval** is a comment that starts with `approved`, `approve`, `/approve` or
+`lgtm`, or the label `factory:approved`. It has to come from a person in `CODEOWNERS`
+or `OWNERS.md`. From somebody else it doesn't count.
 
 - It has to be newer than the triage comment.
 - It's void when the title or the text of the issue changes. The factory triages
   again, and a maintainer approves again.
-- A comment of a maintainer without the label leads to a new triage that takes the
-  comment into account. With the label, it's guidance for the pull request.
+- Any other comment of a maintainer leads to a new triage that takes the comment into
+  account. The last comment counts, so a later one takes an approval back.
+- The rest of an approving comment is guidance for the pull request. With the label,
+  that's true for all comments of maintainers.
 - An issue gets one pull request. If a maintainer closes it, the factory doesn't open
   another one.
 

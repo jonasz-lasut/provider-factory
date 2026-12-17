@@ -12,8 +12,11 @@ import (
 	"time"
 )
 
-// ApprovedLabel is how a maintainer lets the factory open a pull request.
+// ApprovedLabel lets the factory open a pull request, like a comment that starts
+// with "approved".
 const ApprovedLabel = "factory:approved"
+
+var approved = regexp.MustCompile(`(?i)^\s*(/approve|approved?|lgtm)([\s.,:;!-]|$)`)
 
 // Branch is the name of the branch for an issue.
 func Branch(number int) string { return fmt.Sprintf("%s%d", branchPrefix, number) }
@@ -160,7 +163,7 @@ func Decide(i Issue, maintainers Maintainers, bot string) Decision {
 	case Answer:
 		return Decision{Wait, "the triage answered it"}
 	default:
-		return Decision{Wait, "a maintainer has to approve the triage with the label " + ApprovedLabel}
+		return Decision{Wait, "a maintainer has to approve the triage"}
 	}
 }
 
@@ -178,8 +181,18 @@ func (i Issue) triage(bot string) (result Result, text string, at time.Time, ok 
 }
 
 // approval returns the maintainer who approved the triage from the given time.
-// The label has to be newer, so it can't approve findings that nobody has read.
+// The approval has to be newer, so it can't be for findings that nobody has read.
+// Of several comments by maintainers, the last one counts.
 func (i Issue) approval(maintainers Maintainers, triaged time.Time) (string, bool) {
+	var latest Comment
+	for _, c := range i.Comments {
+		if maintainers.Has(c.Author) && c.At.After(triaged) && !c.At.Before(latest.At) {
+			latest = c
+		}
+	}
+	if approved.MatchString(latest.Body) {
+		return latest.Author, true
+	}
 	var last Labeled
 	for _, l := range i.Labeled {
 		if l.Label == ApprovedLabel && !l.At.Before(last.At) {

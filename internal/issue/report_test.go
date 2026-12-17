@@ -66,7 +66,7 @@ func TestReportText(t *testing.T) {
 		args args
 		want want
 	}{
-		"Community":   {args: args{"user", high}, want: want{Wait, "A maintainer can approve the proposed change with the label `factory:approved`, and the factory opens a pull request for it."}},
+		"Community":   {args: args{"user", high}, want: want{Wait, "A maintainer can approve the proposed change with a comment that starts with `approved`, or with the label `factory:approved`. The factory opens a pull request then."}},
 		"Maintainer":  {args: args{"owner", high}, want: want{Implement, "The factory opens a pull request with the proposed change."}},
 		"Low":         {args: args{"owner", Report{Findings: Findings{Result: Low}, Comment: "Finding."}}, want: want{Wait, "A maintainer takes a look next."}},
 		"Information": {args: args{"user", Report{Findings: Findings{Result: Information}, Comment: "Finding."}}, want: want{Wait, "Please add what's missing in a comment."}},

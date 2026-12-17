@@ -58,7 +58,9 @@ jobs:
           jq -r '[.[] | .message?.content? | arrays | .[]] as $c
             | [$c[] | select(.type == "tool_use")][] as $use
             | ($c[] | select(.type == "tool_result" and .tool_use_id == $use.id)) as $result
-            | if $use.name == "Bash" then ($result.content | if type == "array" then map(.text) | join("") else . end)
+            | ($result.content | if type == "array" then map(.text) | join("") else . end) as $text
+            | if $use.name == "Bash" then $text | split("\n<sandbox_violations>")[0]
+              elif $use.name == "StructuredOutput" then empty
               else "\($use.name) \($use.input.file_path): \(if $result.is_error then "no" else "yes" end)" end' "$LOG" > got.txt
           {
             cat factory/.github/actions/claude/check.want
@@ -68,4 +70,6 @@ jobs:
             echo "Write $GITHUB_WORKSPACE/checkout/claude-check.txt: yes"
           } > want.txt
           cat got.txt >> "$GITHUB_STEP_SUMMARY"
+          jq -r '.[] | .message?.content? | arrays | .[] | select(.type == "tool_result" and .is_error) | .content' "$LOG" | cut -c1-300
+          ls -la ~/claude-check* "$RUNNER_TEMP"/claude-check || true
           diff --unified=20 want.txt got.txt

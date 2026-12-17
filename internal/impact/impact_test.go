@@ -30,7 +30,7 @@ func TestAssess(t *testing.T) {
 		"package/crds/widget.yaml": widget, "README.md": "a", "examples/a.yaml": "a", "config/schema.json": "a",
 	}
 	type want struct {
-		Level    Level
+		Any      bool
 		Bump     *Bump
 		Breaking int
 	}
@@ -41,19 +41,19 @@ func TestAssess(t *testing.T) {
 	}{
 		"Unpublished": {
 			files: map[string]string{"README.md": "b", "examples/a.yaml": "b", "internal/a_test.go": "b", "cmd/provider/testdata/x.yaml": "b", ".github/workflows/ci.yml": "b", "config/schema.json": "b"},
-			want:  want{Level: None},
+			want:  want{Any: false},
 		},
-		"MakefileWithoutABump": {files: map[string]string{"Makefile": "export TF_VERSION ?= 0.1.0\nother = 1\n"}, want: want{Level: None}},
-		"Code":                 {files: map[string]string{"internal/a.go": "b"}, want: want{Level: Patch}},
-		"Dependency":           {files: map[string]string{"go.mod": gomod("v2.4.0") + "\nrequire golang.org/x/text v0.1.0\n"}, want: want{Level: Patch}},
-		"UpjetPatch":           {files: map[string]string{"go.mod": gomod("v2.4.1")}, want: want{Level: Patch}},
-		"UpjetMinor":           {files: map[string]string{"go.mod": gomod("v2.5.1-0.20261215150106-760f17e7ad31")}, want: want{Level: Minor}},
-		"TerraformProvider":    {files: map[string]string{"Makefile": "export TF_VERSION ?= 0.3.0\n"}, want: want{Level: Minor, Bump: &Bump{From: "0.1.0", To: "0.3.0"}}},
+		"MakefileWithoutABump": {files: map[string]string{"Makefile": "export TF_VERSION ?= 0.1.0\nother = 1\n"}, want: want{Any: false}},
+		"Code":                 {files: map[string]string{"internal/a.go": "b"}, want: want{Any: true}},
+		"Dependency":           {files: map[string]string{"go.mod": gomod("v2.4.0") + "\nrequire golang.org/x/text v0.1.0\n"}, want: want{Any: true}},
+		"UpjetPatch":           {files: map[string]string{"go.mod": gomod("v2.4.1")}, want: want{Any: true}},
+		"UpjetMinor":           {files: map[string]string{"go.mod": gomod("v2.5.1-0.20261215150106-760f17e7ad31")}, want: want{Any: true}},
+		"TerraformProvider":    {files: map[string]string{"Makefile": "export TF_VERSION ?= 0.3.0\n"}, want: want{Any: true, Bump: &Bump{From: "0.1.0", To: "0.3.0"}}},
 		"CRDWithoutAFieldChange": {
 			files: map[string]string{"package/crds/widget.yaml": widget + "# comment\n"},
-			want:  want{Level: Patch},
+			want:  want{Any: true},
 		},
-		"RemovedKind": {files: map[string]string{"package/crds/widget.yaml": ""}, want: want{Level: Minor, Breaking: 1}},
+		"RemovedKind": {files: map[string]string{"package/crds/widget.yaml": ""}, want: want{Any: true, Breaking: 1}},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -64,9 +64,9 @@ func TestAssess(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			got := want{Level: i.Level, Bump: i.TerraformProvider, Breaking: len(i.Breaking())}
+			got := want{Any: i.Any(), Bump: i.TerraformProvider, Breaking: len(i.Breaking())}
 			if diff := cmp.Diff(tc.want, got, cmpopts.EquateEmpty()); diff != "" {
-				t.Errorf("%s\n-want, +got:\n%s\nreasons: %v", tc.reason, diff, i.Reasons)
+				t.Errorf("%s\n-want, +got:\n%s\nfiles: %v", tc.reason, diff, i.Files)
 			}
 		})
 	}

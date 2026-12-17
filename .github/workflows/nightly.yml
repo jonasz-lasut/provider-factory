@@ -1,5 +1,5 @@
-name: Release
-run-name: Release ${{ inputs.provider }} (${{ inputs.channel }}${{ inputs.dry-run && ', dry run' || '' }})
+name: Nightly
+run-name: Nightly ${{ inputs.provider }}${{ inputs.dry-run && ' (dry run)' || '' }}
 
 on:
   workflow_dispatch:
@@ -9,11 +9,6 @@ on:
         type: choice
         options: [anthropic]
         default: anthropic
-      channel:
-        description: auto picks nightly or patch from the changes
-        type: choice
-        options: [auto, nightly, patch, minor]
-        default: auto
       dry-run:
         description: Only show the plan
         type: boolean
@@ -24,15 +19,14 @@ permissions:
   packages: read
 
 concurrency:
-  group: release-${{ inputs.provider }}
+  group: nightly-${{ inputs.provider }}
 
 jobs:
-  release:
+  nightly:
     runs-on: ubuntu-latest
     timeout-minutes: 55
     env:
       PROVIDER: ${{ inputs.provider }}
-      CHANNEL: ${{ inputs.channel }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -62,7 +56,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Plan
-        run: ./factory release plan "$PROVIDER" --channel "$CHANNEL" | tee -a "$GITHUB_STEP_SUMMARY"
+        run: ./factory nightly plan "$PROVIDER" | tee -a "$GITHUB_STEP_SUMMARY"
 
       # The token is limited to one repository and expires after an hour.
       - name: Create a token for the provider repository
@@ -80,4 +74,4 @@ jobs:
         if: ${{ !inputs.dry-run }}
         env:
           GITHUB_TOKEN: ${{ steps.token.outputs.token }}
-        run: ./factory release cut "$PROVIDER" --channel "$CHANNEL"
+        run: ./factory nightly cut "$PROVIDER"

@@ -52,8 +52,11 @@ func (v Version) String() string {
 // Stable reports whether v is not a nightly.
 func (v Version) Stable() bool { return v.Nightly == 0 }
 
-// Branch is the release branch that v belongs to.
-func (v Version) Branch() string { return fmt.Sprintf("release-%d.%d", v.Major, v.Minor) }
+// IsNightly reports whether a tag is a nightly.
+func IsNightly(tag string) bool {
+	v, ok := Parse(tag)
+	return ok && !v.Stable()
+}
 
 // Compare orders versions. A nightly sorts below the stable version it precedes.
 func Compare(a, b Version) int {
@@ -83,20 +86,24 @@ func (h History) LatestMinor() (Version, bool) {
 	stable, ok := h.LatestStable()
 	first := stable
 	for _, v := range h {
-		if v.Stable() && v.Branch() == stable.Branch() && Compare(v, first) < 0 {
+		if v.Stable() && v.Major == stable.Major && v.Minor == stable.Minor && Compare(v, first) < 0 {
 			first = v
 		}
 	}
 	return first, ok
 }
 
-// LatestNightly returns the highest nightly that precedes the given version.
-func (h History) LatestNightly(of Version) (Version, bool) {
+// LatestNightly returns the highest nightly of the next minor version.
+func (h History) LatestNightly() (Version, bool) {
+	next := h.NextMinor()
 	return h.latest(func(v Version) bool {
-		nightly := v.Nightly
-		v.Nightly = 0
-		return nightly > 0 && v == of
+		return !v.Stable() && v.Major == next.Major && v.Minor == next.Minor && v.Patch == 0
 	})
+}
+
+// Before returns the versions below v.
+func (h History) Before(v Version) History {
+	return slices.DeleteFunc(slices.Clone(h), func(o Version) bool { return Compare(o, v) >= 0 })
 }
 
 func (h History) latest(keep func(Version) bool) (Version, bool) {
@@ -124,20 +131,9 @@ func (h History) NextMinor() Version {
 // NextNightly is the next nightly of the next minor release.
 func (h History) NextNightly() Version {
 	next := h.NextMinor()
-	if last, ok := h.LatestNightly(next); ok {
+	if last, ok := h.LatestNightly(); ok {
 		next.Nightly = last.Nightly
 	}
 	next.Nightly++
 	return next
-}
-
-// NextPatch is the patch release after the latest stable version. It reports
-// false if there's no stable version to patch.
-func (h History) NextPatch() (Version, bool) {
-	stable, ok := h.LatestStable()
-	if !ok {
-		return Version{}, false
-	}
-	stable.Patch++
-	return stable, true
 }

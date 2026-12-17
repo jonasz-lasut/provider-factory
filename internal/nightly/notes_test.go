@@ -1,4 +1,4 @@
-package release
+package nightly
 
 import (
 	"context"
@@ -49,22 +49,18 @@ func (p *pullRequests) PullRequestOf(context.Context, string) (forge.PullRequest
 	return forge.PullRequest{Number: 7, URL: "https://example.org/r/pull/7"}, nil
 }
 
-// minor is a history with two nightlies after v0.2.0 and its patch. The first
-// nightly changed a type and bumped the Terraform provider. The second one
-// added a field and two kinds.
+// minor is a history with a nightly after v0.2.0 and changes after it. The first
+// nightly changed a type and bumped the Terraform provider. The next one adds a
+// field and two kinds.
 func minor(t *testing.T) *gittest.Repo {
 	t.Helper()
 	r := gittest.New(t)
 	r.Commit(bump("0.1.0"))
 	r.Commit(crds("size: {type: string}"))
 	r.Git("tag", "v0.2.0")
-	r.Git("branch", "release-0.2")
 	r.Commit(bump("0.3.0"))
 	r.Commit(crds("size: {type: object}"))
 	r.Git("tag", "v0.3.0-nightly.1")
-	r.Git("checkout", "--quiet", "release-0.2")
-	r.Commit(fix("patch"))
-	r.Git("checkout", "--quiet", "main")
 	r.Commit(crds("size: {type: object}, color: {type: string}"))
 	r.Commit(gadget("Gadget"))
 	r.Commit(gadget("Gizmo"))
@@ -76,48 +72,32 @@ func TestWrite(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := minor(t)
-	cases := map[string]struct {
-		channel Channel
-		written Written
-		since   string
-	}{
-		"nightly": {channel: Nightly, since: "v0.2.0"},
-		"patch":   {channel: Patch, since: "v0.2.0", written: Written{BugFixes: "- **`shop.Widget`**: a fix."}},
-		"minor": {channel: Minor, since: "v0.2.0", written: Written{
-			Summary: "It adds two kinds.", UpgradeNotes: "### `Widget.shop`: change `size`\n\nSteps.", KnownLimitations: "- `Gizmo` wasn't tested.",
-		}},
+	published := func(context.Context, string) (bool, error) { return true, nil }
+	plan, err := NewPlan(t.Context(), minor(t).Repo, testProfile, published)
+	if err != nil {
+		t.Fatal(err)
 	}
-	for name, tc := range cases {
-		t.Run(name, func(t *testing.T) {
-			published := func(context.Context, string) (bool, error) { return true, nil }
-			plan, err := NewPlan(t.Context(), r.Repo, testProfile, published, tc.channel)
-			if err != nil {
-				t.Fatal(err)
-			}
-			prs := &pullRequests{}
-			w := Writer{Template: shared, Repository: "https://example.org/r", Package: "example.org/provider", Written: tc.written, PullRequests: prs}
-			got, err := w.Write(t.Context(), plan)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if diff := cmp.Diff(tc.since, prs.since); diff != "" {
-				t.Errorf("pull requests since: -want, +got:\n%s", diff)
-			}
-			golden := filepath.Join("testdata", name+".md")
-			if os.Getenv("UPDATE_GOLDEN") != "" {
-				if err := os.WriteFile(golden, []byte(got), 0o600); err != nil {
-					t.Fatal(err)
-				}
-			}
-			want, err := os.ReadFile(golden) //nolint:gosec // a fixed set of names
-			if err != nil {
-				t.Fatal(err)
-			}
-			if diff := cmp.Diff(string(want), got); diff != "" {
-				t.Errorf("run with UPDATE_GOLDEN=1 to accept: -want, +got:\n%s", diff)
-			}
-		})
+	prs := &pullRequests{}
+	w := Writer{Template: shared, Repository: "https://example.org/r", Package: "example.org/provider", PullRequests: prs}
+	got, err := w.Write(t.Context(), plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if diff := cmp.Diff("v0.2.0", prs.since); diff != "" {
+		t.Errorf("pull requests since: -want, +got:\n%s", diff)
+	}
+	golden := filepath.Join("testdata", "nightly.md")
+	if os.Getenv("UPDATE_GOLDEN") != "" {
+		if err := os.WriteFile(golden, []byte(got), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want, err := os.ReadFile(golden) //nolint:gosec // a fixed name
+	if err != nil {
+		t.Fatal(err)
+	}
+	if diff := cmp.Diff(string(want), got); diff != "" {
+		t.Errorf("run with UPDATE_GOLDEN=1 to accept: -want, +got:\n%s", diff)
 	}
 }
 

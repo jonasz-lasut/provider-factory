@@ -18,20 +18,20 @@ import (
 	"github.com/jonasz-lasut/provider-factory/internal/forge"
 	"github.com/jonasz-lasut/provider-factory/internal/git"
 	"github.com/jonasz-lasut/provider-factory/internal/impact"
+	"github.com/jonasz-lasut/provider-factory/internal/nightly"
 	"github.com/jonasz-lasut/provider-factory/internal/profile"
 	"github.com/jonasz-lasut/provider-factory/internal/registry"
-	"github.com/jonasz-lasut/provider-factory/internal/release"
 )
 
 type cli struct {
 	Profiles  string `default:"providers" help:"Directory with one profile per provider."`
 	Templates string `default:"templates" help:"Directory with the shared templates."`
 
-	Release struct {
-		Plan  planCmd  `cmd:"" help:"Show which release the changes on the main branch need. Changes nothing."`
-		Notes notesCmd `cmd:"" help:"Print the release notes of what the plan shows. Changes nothing."`
-		Cut   cutCmd   `cmd:"" help:"Tag, release and publish what the plan shows."`
-	} `cmd:"" help:"Release a provider."`
+	Nightly struct {
+		Plan  planCmd  `cmd:"" help:"Show whether the main branch needs a nightly. Changes nothing."`
+		Notes notesCmd `cmd:"" help:"Print the release notes of the next nightly. Changes nothing."`
+		Cut   cutCmd   `cmd:"" help:"Tag, release and publish the next nightly."`
+	} `cmd:"" help:"Release nightly builds."`
 	Bump struct {
 		Next nextCmd `cmd:"" help:"Show which version of the Terraform provider comes next. Changes nothing."`
 	} `cmd:"" help:"Update the Terraform provider."`
@@ -65,22 +65,17 @@ func (t target) open(ctx context.Context, c *cli) (profile.Profile, *git.Repo, f
 	return p, repo, cleanup, nil
 }
 
-type releaseTarget struct {
-	target
-	Channel release.Channel `default:"auto" enum:"auto,nightly,patch,minor" help:"Kind of release (${enum}). auto picks nightly or patch."`
-}
-
-func (t releaseTarget) plan(ctx context.Context, c *cli) (profile.Profile, release.Plan, error) {
+func (t target) plan(ctx context.Context, c *cli) (profile.Profile, nightly.Plan, error) {
 	p, repo, cleanup, err := t.open(ctx, c)
 	if err != nil {
-		return p, release.Plan{}, err
+		return p, nightly.Plan{}, err
 	}
 	defer cleanup()
 	published := func(ctx context.Context, version string) (bool, error) {
 		digest, err := registry.Registry{}.Digest(ctx, p.Package+":"+version)
 		return digest != "", err
 	}
-	plan, err := release.NewPlan(ctx, repo, p, published, t.Channel)
+	plan, err := nightly.NewPlan(ctx, repo, p, published)
 	return p, plan, err
 }
 
@@ -94,7 +89,7 @@ func (t target) print(v any, text func()) error {
 	return e.Encode(v)
 }
 
-type planCmd struct{ releaseTarget }
+type planCmd struct{ target }
 
 func (cmd planCmd) Run(ctx context.Context, c *cli) error {
 	_, plan, err := cmd.plan(ctx, c)
@@ -104,46 +99,38 @@ func (cmd planCmd) Run(ctx context.Context, c *cli) error {
 	return cmd.print(plan, func() { printPlan(plan) })
 }
 
-func printPlan(p release.Plan) {
-	fmt.Printf("%s: %s\n", p.Action, p.Reason)
-	if p.Action != release.Nothing {
-		fmt.Printf("  version   %s (%s)\n  previous  %s\n  branch    %s\n  commit    %s\n", p.Version, p.Channel, p.Previous, p.Branch, p.Commit)
+func printPlan(p nightly.Plan) {
+	if !p.Cut {
+		fmt.Printf("nothing to release: %s\n", p.Reason)
+		return
 	}
-	printImpact(p.Impact)
-	if len(p.Commits) > 0 {
-		fmt.Printf("  commits that %s doesn't have:\n    %s\n", p.Branch, strings.Join(p.Commits, "\n    "))
-	}
+	fmt.Printf("%s: %s\n  commit    %s (%s)\n  previous  %s\n", p.Version, p.Reason, p.Commit, p.Branch, p.Previous)
+	fmt.Printf("since %s:\n", p.Notes.Since)
+	printImpact(p.Notes.Impact)
 }
 
 func printImpact(i impact.Impact) {
-	for _, r := range i.Reasons {
-		fmt.Printf("  - %s\n", r)
+	fmt.Printf("  files of the package  %d\n  CRD changes           %d\n", len(i.Files), len(i.CRDs))
+	if i.TerraformProvider != nil {
+		fmt.Printf("  Terraform provider    %s -> %s\n", i.TerraformProvider.From, i.TerraformProvider.To)
 	}
 	for _, change := range i.Breaking() {
 		fmt.Printf("  breaking: %s.%s %s: %s\n", change.Kind, change.Group, change.Path, change.Summary)
 	}
 }
 
-type writer struct {
-	Written string `help:"JSON file with the parts of the notes that can't be computed: summary, upgradeNotes, features, bugFixes, knownLimitations." type:"existingfile" placeholder:"FILE"`
-}
-
-func (w writer) new(c *cli, provider string, p profile.Profile, github *forge.GitHub) (release.Writer, error) {
-	out := release.Writer{Repository: p.URL(), Package: p.Package}
+func notesWriter(c *cli, provider string, p profile.Profile, github *forge.GitHub) (nightly.Writer, error) {
+	w := nightly.Writer{Repository: p.URL(), Package: p.Package}
 	if github != nil {
-		out.PullRequests = github
+		w.PullRequests = github
 	}
 	var err error
-	if out.Template, err = release.LoadTemplate(c.Templates, c.Profiles, provider); err != nil {
-		return out, err
-	}
-	out.Written, err = release.LoadWritten(w.Written)
-	return out, err
+	w.Template, err = nightly.LoadTemplate(c.Templates, c.Profiles, provider)
+	return w, err
 }
 
 type notesCmd struct {
-	releaseTarget
-	writer
+	target
 	Token string `env:"GITHUB_TOKEN,GH_TOKEN" help:"GitHub token with write access to contents. Without it, the notes list no pull requests." placeholder:"TOKEN"`
 }
 
@@ -152,8 +139,8 @@ func (cmd notesCmd) Run(ctx context.Context, c *cli) error {
 	if err != nil {
 		return err
 	}
-	if plan.Action != release.Cut {
-		return fmt.Errorf("there is no release to write notes for: %s", plan.Reason)
+	if !plan.Cut {
+		return fmt.Errorf("there's nothing to release: %s", plan.Reason)
 	}
 	var github *forge.GitHub
 	if cmd.Token != "" {
@@ -161,7 +148,7 @@ func (cmd notesCmd) Run(ctx context.Context, c *cli) error {
 			return err
 		}
 	}
-	w, err := cmd.new(c, cmd.Provider, p, github)
+	w, err := notesWriter(c, cmd.Provider, p, github)
 	if err != nil {
 		return err
 	}
@@ -174,8 +161,7 @@ func (cmd notesCmd) Run(ctx context.Context, c *cli) error {
 }
 
 type cutCmd struct {
-	releaseTarget
-	writer
+	target
 	Token   string        `env:"GITHUB_TOKEN,GH_TOKEN" required:"" help:"GitHub token with write access to contents and actions." placeholder:"TOKEN"`
 	Timeout time.Duration `default:"45m" help:"How long to wait for the publish workflow."`
 }
@@ -188,18 +174,18 @@ func (cmd cutCmd) Run(ctx context.Context, c *cli) error {
 	if !cmd.JSON {
 		printPlan(plan)
 	}
-	if plan.Action == release.Nothing {
+	if !plan.Cut {
 		return cmd.print(plan, func() {})
 	}
 	github, err := forge.New(p.Owner(), p.Name(), cmd.Token)
 	if err != nil {
 		return err
 	}
-	notes, err := cmd.new(c, cmd.Provider, p, github)
+	notes, err := notesWriter(c, cmd.Provider, p, github)
 	if err != nil {
 		return err
 	}
-	cutter := release.Cutter{
+	cutter := nightly.Cutter{
 		Forge: github, Registry: registry.Registry{}, Package: p.Package, Notes: notes,
 		CIWorkflow: p.CIWorkflow, PublishWorkflow: p.PublishWorkflow,
 		Log:      func(format string, args ...any) { fmt.Fprintf(os.Stderr, format+"\n", args...) },
@@ -253,11 +239,21 @@ func (cmd nextCmd) Run(ctx context.Context, c *cli) error {
 	})
 }
 
-type diffCmd struct {
+type commits struct {
 	target
 	Base string `arg:"" help:"Commit, branch or tag to compare with."`
 	Head string `arg:"" help:"Commit, branch or tag to look at."`
 }
+
+func (cmd commits) resolve(ctx context.Context, repo *git.Repo) (base, head string, err error) {
+	if base, err = repo.Commit(ctx, cmd.Base); err != nil {
+		return "", "", err
+	}
+	head, err = repo.Commit(ctx, cmd.Head)
+	return base, head, err
+}
+
+type diffCmd struct{ commits }
 
 func (cmd diffCmd) Run(ctx context.Context, c *cli) error {
 	p, repo, cleanup, err := cmd.open(ctx, c)
@@ -265,11 +261,7 @@ func (cmd diffCmd) Run(ctx context.Context, c *cli) error {
 		return err
 	}
 	defer cleanup()
-	base, err := repo.Commit(ctx, cmd.Base)
-	if err != nil {
-		return err
-	}
-	head, err := repo.Commit(ctx, cmd.Head)
+	base, head, err := cmd.resolve(ctx, repo)
 	if err != nil {
 		return err
 	}
@@ -277,7 +269,7 @@ func (cmd diffCmd) Run(ctx context.Context, c *cli) error {
 	if err != nil {
 		return err
 	}
-	return cmd.print(i, func() { fmt.Println("level:", i.Level); printImpact(i) })
+	return cmd.print(i, func() { printImpact(i) })
 }
 
 func main() {

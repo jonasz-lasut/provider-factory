@@ -4,7 +4,6 @@ package git
 import (
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"os/exec"
 	"strings"
@@ -39,12 +38,6 @@ func (r *Repo) run(ctx context.Context, args ...string) (string, error) {
 func (r *Repo) Commit(ctx context.Context, ref string) (string, error) {
 	out, err := r.run(ctx, "rev-parse", "--verify", "--end-of-options", ref+"^{commit}")
 	return strings.TrimSpace(out), err
-}
-
-// HasBranch reports whether the repository has the branch.
-func (r *Repo) HasBranch(ctx context.Context, name string) (bool, error) {
-	out, err := r.run(ctx, "for-each-ref", "--format=%(refname)", "refs/heads/"+name)
-	return strings.TrimSpace(out) == "refs/heads/"+name, err
 }
 
 // Tags maps every tag to its commit.
@@ -93,34 +86,17 @@ func (r *Repo) Show(ctx context.Context, commit, path string) (string, error) {
 	return r.run(ctx, "show", commit+":"+path)
 }
 
+// Files lists the files below a directory at a commit.
+func (r *Repo) Files(ctx context.Context, commit, dir string) ([]string, error) {
+	out, err := r.run(ctx, "ls-tree", "-r", "-z", "--name-only", commit, "--", dir)
+	if err != nil || out == "" {
+		return nil, err
+	}
+	return strings.Split(strings.TrimSuffix(out, "\x00"), "\x00"), nil
+}
+
 // Added returns the commit between base and head that added a file.
 func (r *Repo) Added(ctx context.Context, base, head, path string) (string, error) {
 	out, err := r.run(ctx, "log", "--diff-filter=A", "--max-count=1", "--format=%H", base+".."+head, "--", path)
 	return strings.TrimSpace(out), err
-}
-
-// IsAncestor reports whether a is an ancestor of b, or the same commit.
-func (r *Repo) IsAncestor(ctx context.Context, a, b string) (bool, error) {
-	_, err := r.run(ctx, "merge-base", "--is-ancestor", a, b)
-	var exit *exec.ExitError
-	if errors.As(err, &exit) && exit.ExitCode() == 1 {
-		return false, nil
-	}
-	return err == nil, err
-}
-
-// Missing lists the commits of head whose change upstream doesn't have, oldest
-// first. A cherry-picked commit counts as present.
-func (r *Repo) Missing(ctx context.Context, upstream, head string) ([]string, error) {
-	out, err := r.run(ctx, "cherry", upstream, head)
-	if err != nil {
-		return nil, err
-	}
-	var commits []string
-	for line := range strings.Lines(out) {
-		if commit, ok := strings.CutPrefix(strings.TrimSpace(line), "+ "); ok {
-			commits = append(commits, commit)
-		}
-	}
-	return commits, nil
 }

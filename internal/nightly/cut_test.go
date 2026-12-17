@@ -1,4 +1,4 @@
-package release
+package nightly
 
 import (
 	"context"
@@ -31,14 +31,6 @@ func (f *fake) Branch(_ context.Context, name string) (string, error) { return f
 func (f *fake) Tag(_ context.Context, name string) (string, error)    { return f.tags[name], nil }
 func (f *fake) HasRelease(_ context.Context, tag string) (bool, error) {
 	return f.releases[tag], nil
-}
-func (f *fake) CreateBranch(_ context.Context, name, commit string) error {
-	f.wrote("branch %s %s", name, commit)
-	return nil
-}
-func (f *fake) FastForward(_ context.Context, name, commit string) error {
-	f.wrote("forward %s %s", name, commit)
-	return nil
 }
 func (f *fake) CreateTag(_ context.Context, name, commit, _ string) error {
 	f.wrote("tag %s %s", name, commit)
@@ -77,9 +69,7 @@ func (f *fake) Digest(_ context.Context, image string) (string, error) {
 }
 
 func TestCut(t *testing.T) {
-	nightly := Plan{Action: Cut, Channel: Nightly, Version: "v0.2.0-nightly.1", Commit: "new", Branch: "main"}
-	patch := Plan{Action: Cut, Channel: Patch, Version: "v0.1.1", Commit: "new", Branch: "release-0.1"}
-	minor := Plan{Action: Cut, Channel: Minor, Version: "v0.2.0", Commit: "new", Branch: "release-0.2"}
+	nightly := Plan{Cut: true, Version: "v0.2.0-nightly.1", Commit: "new", Branch: "main"}
 	type want struct {
 		writes []string
 		err    string
@@ -96,25 +86,7 @@ func TestCut(t *testing.T) {
 				"tag v0.2.0-nightly.1 new", "release v0.2.0-nightly.1 prerelease=true", "dispatch publish.yml main v0.2.0-nightly.1",
 			}},
 		},
-		"Patch": {
-			plan: patch,
-			want: want{writes: []string{
-				"forward release-0.1 new", "tag v0.1.1 new", "release v0.1.1 prerelease=false", "dispatch publish.yml release-0.1 v0.1.1",
-			}},
-		},
-		"Minor": {
-			plan: minor,
-			want: want{writes: []string{
-				"branch release-0.2 new", "tag v0.2.0 new", "release v0.2.0 prerelease=false", "dispatch publish.yml release-0.2 v0.2.0",
-			}},
-		},
-		"MinorBranchExistsElsewhere": {
-			plan:   minor,
-			change: func(f *fake) { f.branches["release-0.2"] = "other" },
-			want:   want{err: "release-0.2 already exists at other"},
-		},
-		"NothingToDo": {plan: Plan{Action: Nothing, Reason: "no change"}, want: want{err: "the plan is to do nothing: no change"}},
-		"Backport":    {plan: Plan{Action: Backport, Reason: "a bump"}, want: want{err: "the plan is to do backport: a bump"}},
+		"NothingToDo": {plan: Plan{Reason: "no change"}, want: want{err: "there's nothing to release: no change"}},
 		"RedCI":       {plan: nightly, change: func(f *fake) { f.ci = "failure" }, want: want{err: "isn't green"}},
 		"CIRunning":   {plan: nightly, change: func(f *fake) { f.ci = "in_progress" }, want: want{err: "is in_progress"}},
 		"NoCI":        {plan: nightly, change: func(f *fake) { f.ci = "" }, want: want{err: "has no run"}},
@@ -180,7 +152,7 @@ func TestCut(t *testing.T) {
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			f := &fake{
-				branches: map[string]string{"main": "new", "release-0.1": "old"}, tags: map[string]string{},
+				branches: map[string]string{"main": "new"}, tags: map[string]string{},
 				releases: map[string]bool{}, images: map[string]string{}, ci: "success", publish: "success", runCommit: "new",
 			}
 			if tc.change != nil {

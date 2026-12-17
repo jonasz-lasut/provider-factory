@@ -86,7 +86,6 @@ func TestRead(t *testing.T) {
 func TestWrite(t *testing.T) {
 	answers := map[string]string{
 		"POST /repos/o/r/git/refs":                                `{}`,
-		"PATCH /repos/o/r/git/refs/heads/release-0.1":             `{}`,
 		"POST /repos/o/r/git/tags":                                `{"sha":"t1"}`,
 		"POST /repos/o/r/releases/generate-notes":                 `{"body":"b"}`,
 		"POST /repos/o/r/releases":                                `{}`,
@@ -101,10 +100,6 @@ func TestWrite(t *testing.T) {
 		write func(g *GitHub) error
 		want  want
 	}{
-		"FastForwardIsNeverForced": {
-			write: func(g *GitHub) error { return g.FastForward(t.Context(), "release-0.1", "c1") },
-			want:  want{Writes: []string{`PATCH /repos/o/r/git/refs/heads/release-0.1 {"sha":"c1","force":false}`}},
-		},
 		"AnnotatedTag": {
 			write: func(g *GitHub) error { return g.CreateTag(t.Context(), "v1", "c1", "m") },
 			want: want{Writes: []string{

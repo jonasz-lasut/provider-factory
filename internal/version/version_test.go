@@ -33,7 +33,7 @@ func TestParse(t *testing.T) {
 
 func TestNext(t *testing.T) {
 	type want struct {
-		Nightly, Minor, Patch, Since string
+		Nightly, Minor, Since string
 	}
 	cases := map[string]struct {
 		args []string
@@ -41,10 +41,10 @@ func TestNext(t *testing.T) {
 	}{
 		"NoTags":                {args: nil, want: want{Nightly: "v0.1.0-nightly.1", Minor: "v0.1.0"}},
 		"OnlyNightlies":         {args: []string{"v0.1.0-nightly.1"}, want: want{Nightly: "v0.1.0-nightly.2", Minor: "v0.1.0"}},
-		"FirstNightlyOfMinor":   {args: []string{"v0.1.0-nightly.4", "v0.1.0"}, want: want{Nightly: "v0.2.0-nightly.1", Minor: "v0.2.0", Patch: "v0.1.1", Since: "v0.1.0"}},
-		"TenFollowsNine":        {args: []string{"v0.1.0", "v0.2.0-nightly.9", "v0.2.0-nightly.10", "v0.2.0-nightly.2"}, want: want{Nightly: "v0.2.0-nightly.11", Minor: "v0.2.0", Patch: "v0.1.1", Since: "v0.1.0"}},
-		"PatchKeepsNightlies":   {args: []string{"v0.1.0", "v0.2.0-nightly.1", "v0.1.1"}, want: want{Nightly: "v0.2.0-nightly.2", Minor: "v0.2.0", Patch: "v0.1.2", Since: "v0.1.0"}},
-		"PatchOfAnOlderRelease": {args: []string{"v0.2.0", "v0.1.1"}, want: want{Nightly: "v0.3.0-nightly.1", Minor: "v0.3.0", Patch: "v0.2.1", Since: "v0.2.0"}},
+		"FirstNightlyOfMinor":   {args: []string{"v0.1.0-nightly.4", "v0.1.0"}, want: want{Nightly: "v0.2.0-nightly.1", Minor: "v0.2.0", Since: "v0.1.0"}},
+		"TenFollowsNine":        {args: []string{"v0.1.0", "v0.2.0-nightly.9", "v0.2.0-nightly.10", "v0.2.0-nightly.2"}, want: want{Nightly: "v0.2.0-nightly.11", Minor: "v0.2.0", Since: "v0.1.0"}},
+		"PatchKeepsNightlies":   {args: []string{"v0.1.0", "v0.2.0-nightly.1", "v0.1.1"}, want: want{Nightly: "v0.2.0-nightly.2", Minor: "v0.2.0", Since: "v0.1.0"}},
+		"PatchOfAnOlderRelease": {args: []string{"v0.2.0", "v0.1.1"}, want: want{Nightly: "v0.3.0-nightly.1", Minor: "v0.3.0", Since: "v0.2.0"}},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -57,9 +57,6 @@ func TestNext(t *testing.T) {
 				h = append(h, v)
 			}
 			got := want{Nightly: h.NextNightly().String(), Minor: h.NextMinor().String()}
-			if patch, ok := h.NextPatch(); ok {
-				got.Patch = patch.String()
-			}
 			if since, ok := h.LatestMinor(); ok {
 				got.Since = since.String()
 			}

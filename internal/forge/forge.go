@@ -47,23 +47,6 @@ func (g *GitHub) Branch(ctx context.Context, name string) (string, error) {
 	return ref.GetObject().GetSHA(), nil
 }
 
-// CreateBranch creates a branch.
-func (g *GitHub) CreateBranch(ctx context.Context, name, commit string) error {
-	if _, _, err := g.client.Git.CreateRef(ctx, g.owner, g.name, github.CreateRef{Ref: "refs/heads/" + name, SHA: commit}); err != nil {
-		return fmt.Errorf("cannot create branch %s: %w", name, err)
-	}
-	return nil
-}
-
-// FastForward moves a branch to a commit that contains its head. GitHub refuses
-// any other move.
-func (g *GitHub) FastForward(ctx context.Context, name, commit string) error {
-	if _, _, err := g.client.Git.UpdateRef(ctx, g.owner, g.name, "heads/"+name, github.UpdateRef{SHA: commit, Force: new(false)}); err != nil {
-		return fmt.Errorf("cannot fast-forward branch %s: %w", name, err)
-	}
-	return nil
-}
-
 // Tag returns the commit of a tag, or an empty string if it doesn't exist.
 func (g *GitHub) Tag(ctx context.Context, name string) (string, error) {
 	ref, _, err := g.client.Git.GetRef(ctx, g.owner, g.name, "tags/"+name)

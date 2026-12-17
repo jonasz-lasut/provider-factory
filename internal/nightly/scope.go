@@ -1,4 +1,4 @@
-package release
+package nightly
 
 import (
 	"context"
@@ -14,9 +14,9 @@ import (
 	"github.com/jonasz-lasut/provider-factory/internal/profile"
 )
 
-// Scope is what the release notes cover. Nightlies and the minor release that
-// follows them cover everything since the last minor release, so each nightly
-// repeats the notes of the earlier ones.
+// Scope is what the release notes cover: everything since the last minor
+// release. Each nightly repeats the notes of the earlier ones, so one page tells
+// the users of a stable version what changed.
 type Scope struct {
 	Since        string        `json:"since,omitempty"`
 	Impact       impact.Impact `json:"impact"`
@@ -38,6 +38,19 @@ type Dependency struct {
 	From string `json:"from"`
 	To   string `json:"to"`
 	URL  string `json:"url,omitempty"`
+}
+
+func newScope(ctx context.Context, repo *git.Repo, p profile.Profile, since, base, head string) (Scope, error) {
+	s := Scope{Since: since}
+	var err error
+	if s.Impact, err = impact.Assess(ctx, repo, p, base, head); err != nil {
+		return s, err
+	}
+	if s.Resources, err = newResources(ctx, repo, base, head); err != nil {
+		return s, err
+	}
+	s.Dependencies, err = dependencies(ctx, repo, p, s.Impact.TerraformProvider, base, head)
+	return s, err
 }
 
 var terraformType = regexp.MustCompile(`func \(\w+ \*(\w+)\) GetTerraformResourceType\(\) string \{\s*return "([^"]+)"`)

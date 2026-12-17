@@ -1,9 +1,8 @@
-package release
+package nightly
 
 import (
 	"cmp"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -18,37 +17,10 @@ import (
 
 	"github.com/jonasz-lasut/provider-factory/internal/crd"
 	"github.com/jonasz-lasut/provider-factory/internal/forge"
+	"github.com/jonasz-lasut/provider-factory/internal/version"
 )
 
-// Written is the part of the notes that needs judgment, in Markdown.
-type Written struct {
-	Summary          string `json:"summary,omitempty"`
-	UpgradeNotes     string `json:"upgradeNotes,omitempty"`
-	Features         string `json:"features,omitempty"`
-	BugFixes         string `json:"bugFixes,omitempty"`
-	KnownLimitations string `json:"knownLimitations,omitempty"`
-}
-
-// LoadWritten reads the written part from a JSON file.
-func LoadWritten(path string) (Written, error) {
-	var w Written
-	if path == "" {
-		return w, nil
-	}
-	f, err := os.Open(path) //nolint:gosec // the path is the argument of a local command
-	if err != nil {
-		return w, fmt.Errorf("cannot read written notes: %w", err)
-	}
-	defer func() { _ = f.Close() }()
-	d := json.NewDecoder(f)
-	d.DisallowUnknownFields()
-	if err := d.Decode(&w); err != nil {
-		return w, fmt.Errorf("cannot parse written notes %s: %w", path, err)
-	}
-	return w, nil
-}
-
-const templateName = "release-notes.md.tmpl"
+const templateName = "nightly-notes.md.tmpl"
 
 // LoadTemplate returns the template of a provider, or the shared one if the
 // provider has none.
@@ -75,7 +47,6 @@ type Writer struct {
 	Template     string
 	Repository   string
 	Package      string
-	Written      Written
 	PullRequests PullRequests
 }
 
@@ -83,8 +54,6 @@ type Writer struct {
 type Data struct {
 	Version         string
 	Next            string
-	Channel         Channel
-	Nightly         bool
 	Since           string
 	PreviousNightly string
 	Package         string
@@ -94,7 +63,6 @@ type Data struct {
 	Resources       []NewResources
 	Dependencies    []Dependency
 	Security        []Module
-	Written         Written
 	PullRequests    string
 
 	repository string
@@ -136,12 +104,12 @@ var blankLines = regexp.MustCompile(`\n{3,}`)
 
 // Write renders the notes of a plan.
 func (w Writer) Write(ctx context.Context, p Plan) (string, error) {
-	next, _, nightly := strings.Cut(p.Version, "-")
+	next, _, _ := strings.Cut(p.Version, "-")
 	d := Data{
-		Version: p.Version, Next: next, Channel: p.Channel, Nightly: nightly, Since: p.Notes.Since,
-		Package: w.Package, Dependencies: p.Notes.Dependencies, Written: w.Written, repository: w.Repository,
+		Version: p.Version, Next: next, Since: p.Notes.Since,
+		Package: w.Package, Dependencies: p.Notes.Dependencies, repository: w.Repository,
 	}
-	if nightly && p.Previous != p.Notes.Since {
+	if version.IsNightly(p.Previous) {
 		d.PreviousNightly = p.Previous
 	}
 	var fields []crd.Change

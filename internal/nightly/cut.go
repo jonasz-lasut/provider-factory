@@ -1,4 +1,4 @@
-package release
+package nightly
 
 import (
 	"cmp"
@@ -10,11 +10,9 @@ import (
 	"github.com/jonasz-lasut/provider-factory/internal/forge"
 )
 
-// Forge is what cutting a release needs from GitHub.
+// Forge is what cutting a nightly needs from GitHub.
 type Forge interface {
 	Branch(ctx context.Context, name string) (string, error)
-	CreateBranch(ctx context.Context, name, commit string) error
-	FastForward(ctx context.Context, name, commit string) error
 	Tag(ctx context.Context, name string) (string, error)
 	CreateTag(ctx context.Context, name, commit, message string) error
 	LatestRun(ctx context.Context, workflow, commit string) (forge.Run, bool, error)
@@ -30,7 +28,7 @@ type Registry interface {
 	Digest(ctx context.Context, image string) (string, error)
 }
 
-// Cutter executes plans. Every step looks at what exists first, so a release
+// Cutter executes plans. Every step looks at what exists first, so a nightly
 // that stopped half way is finished by cutting it again.
 type Cutter struct {
 	Forge           Forge
@@ -46,8 +44,8 @@ type Cutter struct {
 
 // Cut makes the release that the plan describes.
 func (c Cutter) Cut(ctx context.Context, p Plan) error {
-	if p.Action != Cut {
-		return fmt.Errorf("the plan is to do %s: %s", p.Action, p.Reason)
+	if !p.Cut {
+		return fmt.Errorf("there's nothing to release: %s", p.Reason)
 	}
 	image := c.Package + ":" + p.Version
 	digest, err := c.Registry.Digest(ctx, image)
@@ -69,8 +67,12 @@ func (c Cutter) Cut(ctx context.Context, p Plan) error {
 		if err := c.requireGreen(ctx, p.Commit); err != nil {
 			return err
 		}
-		if err := c.prepareBranch(ctx, p); err != nil {
+		branch, err := c.Forge.Branch(ctx, p.Branch)
+		if err != nil {
 			return err
+		}
+		if branch != p.Commit {
+			return fmt.Errorf("%s moved to %s after the plan was made", p.Branch, branch)
 		}
 	}
 	if tagged == "" {
@@ -114,27 +116,6 @@ func (c Cutter) requireGreen(ctx context.Context, commit string) error {
 	return nil
 }
 
-func (c Cutter) prepareBranch(ctx context.Context, p Plan) error {
-	head, err := c.Forge.Branch(ctx, p.Branch)
-	if err != nil {
-		return err
-	}
-	switch {
-	case head == p.Commit:
-		return nil
-	case p.Channel == Nightly:
-		return fmt.Errorf("%s moved to %s after the plan was made", p.Branch, head)
-	case head == "":
-		c.Log("creating %s at %s", p.Branch, p.Commit)
-		return c.Forge.CreateBranch(ctx, p.Branch, p.Commit)
-	case p.Channel == Minor:
-		return fmt.Errorf("%s already exists at %s", p.Branch, head)
-	default:
-		c.Log("moving %s from %s to %s", p.Branch, head, p.Commit)
-		return c.Forge.FastForward(ctx, p.Branch, p.Commit)
-	}
-}
-
 func (c Cutter) release(ctx context.Context, p Plan) error {
 	exists, err := c.Forge.HasRelease(ctx, p.Version)
 	if err != nil {
@@ -149,7 +130,7 @@ func (c Cutter) release(ctx context.Context, p Plan) error {
 		return err
 	}
 	c.Log("creating release %s", p.Version)
-	return c.Forge.CreateRelease(ctx, p.Version, notes, p.Channel == Nightly)
+	return c.Forge.CreateRelease(ctx, p.Version, notes, true)
 }
 
 func (c Cutter) publish(ctx context.Context, p Plan) error {

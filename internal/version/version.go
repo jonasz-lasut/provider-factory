@@ -77,6 +77,19 @@ func (h History) LatestStable() (Version, bool) {
 	return h.latest(Version.Stable)
 }
 
+// LatestMinor returns the release that started the latest stable minor version,
+// such as v0.2.0 if v0.2.3 is the latest stable version.
+func (h History) LatestMinor() (Version, bool) {
+	stable, ok := h.LatestStable()
+	first := stable
+	for _, v := range h {
+		if v.Stable() && v.Branch() == stable.Branch() && Compare(v, first) < 0 {
+			first = v
+		}
+	}
+	return first, ok
+}
+
 // LatestNightly returns the highest nightly that precedes the given version.
 func (h History) LatestNightly(of Version) (Version, bool) {
 	return h.latest(func(v Version) bool {

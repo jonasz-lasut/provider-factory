@@ -55,7 +55,7 @@ func (t target) open(ctx context.Context, c *cli) (profile.Profile, *git.Repo, f
 		return p, nil, nil, err
 	}
 	cleanup := func() { _ = os.RemoveAll(dir) }
-	repo, err := git.Clone(ctx, p.CloneURL(), dir)
+	repo, err := git.Clone(ctx, p.URL(), dir)
 	if err != nil {
 		cleanup()
 		return p, nil, nil, err
@@ -144,7 +144,7 @@ func (cmd cutCmd) Run(ctx context.Context, c *cli) error {
 		return err
 	}
 	cutter := release.Cutter{
-		Forge: github, Registry: registry.Registry{}, Package: p.Package,
+		Forge: github, Registry: registry.Registry{}, Package: p.Package, Repository: p.URL(),
 		CIWorkflow: p.CIWorkflow, PublishWorkflow: p.PublishWorkflow,
 		Log:      func(format string, args ...any) { fmt.Fprintf(os.Stderr, format+"\n", args...) },
 		Interval: 20 * time.Second, Timeout: cmd.Timeout,

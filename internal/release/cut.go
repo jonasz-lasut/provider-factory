@@ -39,9 +39,11 @@ type Cutter struct {
 	CIWorkflow      string
 	PublishWorkflow string
 	Package         string
-	Log             func(format string, args ...any)
-	Interval        time.Duration
-	Timeout         time.Duration
+	// Repository is the address of the repository, for links in the notes.
+	Repository string
+	Log        func(format string, args ...any)
+	Interval   time.Duration
+	Timeout    time.Duration
 }
 
 // Cut makes the release that the plan describes.
@@ -144,12 +146,12 @@ func (c Cutter) release(ctx context.Context, p Plan) error {
 		c.Log("release %s exists", p.Version)
 		return nil
 	}
-	pullRequests, err := c.Forge.PullRequestNotes(ctx, p.Version, p.Previous)
+	pullRequests, err := c.Forge.PullRequestNotes(ctx, p.Version, p.Notes.Since)
 	if err != nil {
 		return err
 	}
 	c.Log("creating release %s", p.Version)
-	return c.Forge.CreateRelease(ctx, p.Version, Notes(p, c.Package, pullRequests), p.Channel == Nightly)
+	return c.Forge.CreateRelease(ctx, p.Version, Notes(p, c.Repository, c.Package, pullRequests), p.Channel == Nightly)
 }
 
 func (c Cutter) publish(ctx context.Context, p Plan) error {

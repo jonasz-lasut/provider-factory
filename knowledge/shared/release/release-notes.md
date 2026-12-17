@@ -17,13 +17,15 @@ verified: 2026-12-17
 6. **Dependencies.**
 
 Rules:
-- Cover only the step from the previous release of the same line. Don't repeat the
-  migration of an older one.
+- A patch covers the step from the previous release of the same line. A nightly and
+  the minor release after it cover everything since the last minor release: the notes
+  of `v0.3.0-nightly.5` describe the whole way from `v0.2.0`. Don't repeat the
+  migration of an older minor.
 - Collect behaviour changes from the upstream changelog at the exact version. The CRD
   diff doesn't show them.
 - Say once that field paths apply to both scopes.
 - Changes only for Go importers get their own short section.
 - State what was tested. Never turn an untested kind into a tested one.
 
-Nightly notes: the summary, the breaking changes and the list of pull requests since
-the previous release are enough.
+Nightly notes: the summary, the breaking changes, the API changes and the list of
+pull requests are enough, with a link that compares the nightly with the one before.

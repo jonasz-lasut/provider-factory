@@ -46,6 +46,15 @@ type Plan struct {
 	Previous string        `json:"previous,omitempty"`
 	Impact   impact.Impact `json:"impact"`
 	Commits  []string      `json:"commits,omitempty"`
+	Notes    Scope         `json:"notes"`
+}
+
+// Scope is what the release notes cover. Nightlies and the minor release that
+// follows them cover everything since the last minor release, so each nightly
+// repeats the notes of the earlier ones.
+type Scope struct {
+	Since  string        `json:"since,omitempty"`
+	Impact impact.Impact `json:"impact"`
 }
 
 // Published reports whether the package of a version exists.
@@ -70,10 +79,33 @@ func NewPlan(ctx context.Context, repo *git.Repo, p profile.Profile, published P
 		}
 	}
 
-	if channel == Auto {
-		return s.auto(ctx)
+	plan, err := s.plan(ctx, channel)
+	if err != nil || plan.Action != Cut {
+		return plan, err
 	}
-	return s.plan(ctx, channel)
+	return s.scope(ctx, plan)
+}
+
+func (s state) scope(ctx context.Context, plan Plan) (Plan, error) {
+	plan.Notes = Scope{Since: plan.Previous, Impact: plan.Impact}
+	if plan.Channel == Patch {
+		return plan, nil
+	}
+	cutting, _ := version.Parse(plan.Version)
+	var earlier version.History
+	for _, v := range s.history {
+		if version.Compare(v, cutting) < 0 {
+			earlier = append(earlier, v)
+		}
+	}
+	minor, ok := earlier.LatestMinor()
+	if !ok {
+		plan.Notes = Scope{}
+		return plan, nil
+	}
+	all, err := s.assess(ctx, minor, plan.Commit)
+	plan.Notes = Scope{Since: minor.String(), Impact: all}
+	return plan, err
 }
 
 type state struct {
@@ -90,7 +122,7 @@ type state struct {
 func (s state) auto(ctx context.Context) (Plan, error) {
 	stable, ok := s.history.LatestStable()
 	if !ok {
-		return s.plan(ctx, Nightly)
+		return s.nightly(ctx)
 	}
 	patch, err := s.patch(ctx)
 	if err != nil || patch.Action == Cut {
@@ -106,12 +138,14 @@ func (s state) auto(ctx context.Context) (Plan, error) {
 	case impact.Patch:
 		return patch, nil
 	default:
-		return s.plan(ctx, Nightly)
+		return s.nightly(ctx)
 	}
 }
 
 func (s state) plan(ctx context.Context, channel Channel) (Plan, error) {
 	switch channel {
+	case Auto:
+		return s.auto(ctx)
 	case Nightly:
 		return s.nightly(ctx)
 	case Patch:

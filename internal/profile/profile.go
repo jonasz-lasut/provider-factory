@@ -74,5 +74,5 @@ func (p Profile) Owner() string { owner, _, _ := strings.Cut(p.Repository, "/");
 // Name is the name of the repository.
 func (p Profile) Name() string { _, name, _ := strings.Cut(p.Repository, "/"); return name }
 
-// CloneURL is the anonymous HTTPS address of the repository.
-func (p Profile) CloneURL() string { return "https://github.com/" + p.Repository + ".git" }
+// URL is the address of the repository, for a browser and for a clone.
+func (p Profile) URL() string { return "https://github.com/" + p.Repository }

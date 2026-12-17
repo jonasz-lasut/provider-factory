@@ -12,19 +12,28 @@ import (
 const maxRows = 60
 
 // Notes writes the release notes that follow from the plan.
-func Notes(p Plan, pkg, pullRequests string) string {
+func Notes(p Plan, repository, pkg, pullRequests string) string {
 	var b strings.Builder
 	line := func(format string, args ...any) { fmt.Fprintf(&b, format+"\n", args...) }
 
 	switch p.Channel {
 	case Nightly:
-		line("Nightly build of `%s`. It precedes the next minor release and isn't meant for production.", p.Branch)
+		next, _, _ := strings.Cut(p.Version, "-")
+		line("Nightly build on the way to %s. It isn't meant for production.", next)
 	case Patch:
 		line("Patch release with fixes only.")
 	default:
 		line("Minor release.")
 	}
-	if bump := p.Impact.TerraformProvider; bump != nil {
+	if p.Channel != Patch && p.Notes.Since != "" {
+		line("")
+		line("These notes cover every change since %s.", p.Notes.Since)
+	}
+	if p.Previous != "" && p.Previous != p.Notes.Since {
+		line("")
+		line("[Changes since %s only](%s/compare/%s...%s)", p.Previous, repository, p.Previous, p.Version)
+	}
+	if bump := p.Notes.Impact.TerraformProvider; bump != nil {
 		line("")
 		line("The Terraform provider is updated from v%s to v%s.", bump.From, bump.To)
 	}
@@ -32,7 +41,7 @@ func Notes(p Plan, pkg, pullRequests string) string {
 	line("```yaml\napiVersion: pkg.crossplane.io/v1\nkind: Provider\nmetadata:\n  name: %s\nspec:\n  package: %s:%s\n```",
 		pkg[strings.LastIndex(pkg, "/")+1:], pkg, p.Version)
 
-	breaking := p.Impact.Breaking()
+	breaking := p.Notes.Impact.Breaking()
 	if len(breaking) > 0 {
 		line("")
 		line("## Before you upgrade")
@@ -42,7 +51,7 @@ func Notes(p Plan, pkg, pullRequests string) string {
 		line("")
 		table(line, breaking)
 	}
-	if others := slices.DeleteFunc(slices.Clone(p.Impact.CRDs), func(c crd.Change) bool { return c.Breaking }); len(others) > 0 {
+	if others := slices.DeleteFunc(slices.Clone(p.Notes.Impact.CRDs), func(c crd.Change) bool { return c.Breaking }); len(others) > 0 {
 		line("")
 		line("## API changes")
 		line("")

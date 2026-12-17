@@ -49,8 +49,8 @@ exception: the author of an issue adds information that the triage asked for.
 ## Issues
 
 The factory triages open issues that nobody is assigned to, whoever opened them, if
-they changed within the last week. Claude reads the code at the version that the author uses, looks for the cause and
-tries to reproduce it without access to the API.
+they changed within the last week. Claude reads the code at the version that the author
+uses, looks for the cause and tries to reproduce it without access to the API.
 
 ```mermaid
 flowchart LR
@@ -147,12 +147,13 @@ flowchart LR
 
 Claude reads text of strangers, so its job can't write to GitHub. Its commands see no
 credentials, write only to the checkout, the Go caches and a temporary directory, and
-reach only the hosts in [`settings.json`](.github/actions/claude/settings.json). It signs in to the Claude API
-with the identity of the workflow, so there's no API key.
+reach only the hosts in [`settings.json`](.github/actions/claude/settings.json). It
+signs in to the Claude API with the identity of the workflow, so there's no API key.
 
 The second job runs nothing from the branch. It checks authors, commit messages and
 protected files, makes mentions, links to issues of other projects and `/test-examples`
-commands in the texts harmless, and publishes the result. Its token is for one repository and expires after an hour.
+commands in the texts harmless, and publishes the result. Its token is for one
+repository and expires after an hour.
 
 ## Knowledge
 

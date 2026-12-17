@@ -15,6 +15,7 @@ import (
 	"github.com/alecthomas/kong"
 
 	"github.com/jonasz-lasut/provider-factory/internal/bump"
+	"github.com/jonasz-lasut/provider-factory/internal/examples"
 	"github.com/jonasz-lasut/provider-factory/internal/forge"
 	"github.com/jonasz-lasut/provider-factory/internal/git"
 	"github.com/jonasz-lasut/provider-factory/internal/impact"
@@ -35,6 +36,9 @@ type cli struct {
 	Bump struct {
 		Next nextCmd `cmd:"" help:"Show which version of the Terraform provider comes next. Changes nothing."`
 	} `cmd:"" help:"Update the Terraform provider."`
+	Examples struct {
+		Select selectCmd `cmd:"" help:"Show which examples test the changes between two commits, and what they can't test."`
+	} `cmd:"" help:"Test changes end to end."`
 	Diff diffCmd `cmd:"" help:"Show what changed for users between two commits of a provider."`
 }
 
@@ -270,6 +274,35 @@ func (cmd diffCmd) Run(ctx context.Context, c *cli) error {
 		return err
 	}
 	return cmd.print(i, func() { printImpact(i) })
+}
+
+type selectCmd struct {
+	commits
+	Resource []string `help:"Test this resource as well, such as Agent.managedagents." placeholder:"KIND.GROUP"`
+}
+
+func (cmd selectCmd) Run(ctx context.Context, c *cli) error {
+	p, repo, cleanup, err := cmd.open(ctx, c)
+	if err != nil {
+		return err
+	}
+	defer cleanup()
+	base, head, err := cmd.resolve(ctx, repo)
+	if err != nil {
+		return err
+	}
+	s, err := examples.Select(ctx, repo, p, base, head, cmd.Resource)
+	if err != nil {
+		return err
+	}
+	return cmd.print(s, func() {
+		for _, comment := range s.Comments() {
+			fmt.Println(comment)
+		}
+		for _, u := range s.Untested {
+			fmt.Printf("not tested: %s: %s\n", strings.TrimSpace(u.Resource+" "+u.Example), u.Reason)
+		}
+	})
 }
 
 func main() {

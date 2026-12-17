@@ -121,6 +121,7 @@ func dropSolved(ctx context.Context, repo *git.Repo, ref string, all []notes.Not
 
 type syncCmd struct {
 	Token string `env:"GITHUB_TOKEN,GH_TOKEN" required:"" help:"GitHub token, only to read." placeholder:"TOKEN"`
+	Days  int    `default:"30" help:"List bugs without a note only if they were opened in the last days."`
 }
 
 // Run updates the notes in place. Somebody else commits the result.
@@ -133,7 +134,7 @@ func (cmd syncCmd) Run(ctx context.Context, c *cli) error {
 	if err != nil {
 		return err
 	}
-	open, err := github.OpenBugs(ctx)
+	open, err := github.OpenBugs(ctx, time.Now().AddDate(0, 0, -cmd.Days))
 	if err != nil {
 		return err
 	}

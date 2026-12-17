@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/google/go-github/v93/github"
 
@@ -90,15 +91,16 @@ func (g *GitHub) Bug(ctx context.Context, number int) (upjet.Remote, error) {
 	return r, nil
 }
 
-// OpenBugs lists the open issues with the label bug by number.
-func (g *GitHub) OpenBugs(ctx context.Context) (map[int]string, error) {
+// OpenBugs lists the open issues with the label bug that were opened after a
+// time, by number.
+func (g *GitHub) OpenBugs(ctx context.Context, since time.Time) (map[int]string, error) {
 	bugs := map[int]string{}
 	opts := &github.IssueListByRepoOptions{State: "open", Labels: []string{"bug"}, ListCursorOptions: github.ListCursorOptions{PerPage: 100}}
 	for i, err := range g.client.Issues.ListByRepoIter(ctx, g.owner, g.name, opts) {
 		if err != nil {
 			return nil, fmt.Errorf("cannot list bugs: %w", err)
 		}
-		if !i.IsPullRequest() {
+		if !i.IsPullRequest() && i.GetCreatedAt().After(since) {
 			bugs[i.GetNumber()] = i.GetTitle()
 		}
 	}

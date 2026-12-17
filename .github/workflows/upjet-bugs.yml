@@ -1,0 +1,53 @@
+name: Update upjet bugs
+
+# Compares the notes about bugs of upjet with their issues, and proposes the
+# changes as a pull request.
+
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency: upjet-bugs
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      BRANCH: knowledge/upjet-bugs
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Compare the notes with the issues
+        run: |
+          set -o pipefail
+          go run ./cmd/factory --home . upjet sync | tee "$RUNNER_TEMP/sync.txt"
+          cat "$RUNNER_TEMP/sync.txt" >> "$GITHUB_STEP_SUMMARY"
+          go test ./internal/notes
+      - name: Propose the changes
+        run: |
+          if [ -z "$(git status --porcelain knowledge)" ]; then
+            echo "Nothing changed."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch --create "$BRANCH"
+          git add knowledge
+          git commit --message "docs(knowledge): update bugs of upjet"
+          git push --force origin "$BRANCH"
+          { echo '```'; cat "$RUNNER_TEMP/sync.txt"; echo '```'; } > "$RUNNER_TEMP/body.md"
+          if [ -n "$(gh pr list --head "$BRANCH" --state open --json number --jq '.[].number')" ]; then
+            gh pr edit "$BRANCH" --body-file "$RUNNER_TEMP/body.md"
+          else
+            gh pr create --head "$BRANCH" --base main --title "Update known bugs of upjet" --body-file "$RUNNER_TEMP/body.md"
+          fi

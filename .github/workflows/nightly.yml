@@ -1,6 +1,11 @@
 name: Nightly
 run-name: Nightly ${{ inputs.provider }}${{ inputs.dry-run && ' (dry run)' || '' }}
 
+# TODO: run this from a cron job, once a day. `factory nightly plan` already decides
+# whether main has something worth a release. A scheduled run has no inputs, so it has
+# to go through all providers by itself, and an empty dry-run input means a real
+# release.
+
 on:
   workflow_dispatch:
     inputs:

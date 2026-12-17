@@ -56,6 +56,7 @@ const (
 	High        Result = "high"        // The factory is confident that it can solve the issue.
 	Low         Result = "low"         // A maintainer has to look at it.
 	Information Result = "information" // The author has to add something.
+	Answer      Result = "answer"      // Nothing to change: the comment answers it.
 )
 
 // Marker is the first line of a triage comment. It ties the triage to the text
@@ -66,7 +67,7 @@ func Marker(r Result, title, body string) string {
 
 // The marker only counts at the start of a comment. Further down, it could be a
 // quote from the issue.
-var marker = regexp.MustCompile(`^<!-- factory:triage result=(high|low|information) text=([0-9a-f]{64}) -->`)
+var marker = regexp.MustCompile(`^<!-- factory:triage result=(high|low|information|answer) text=([0-9a-f]{64}) -->`)
 
 func digest(title, body string) string {
 	sum := sha256.Sum256([]byte(title + "\x00" + body))
@@ -134,6 +135,8 @@ func Decide(i Issue, maintainers Maintainers, bot string) Decision {
 		return Decision{Wait, "the author has to add information"}
 	case Low:
 		return Decision{Wait, "a maintainer has to look at it"}
+	case Answer:
+		return Decision{Wait, "the triage answered it"}
 	default:
 		return Decision{Wait, "a maintainer has to approve the triage with the label " + ApprovedLabel}
 	}

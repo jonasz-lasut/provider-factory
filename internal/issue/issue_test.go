@@ -94,9 +94,14 @@ func TestDecide(t *testing.T) {
 			args:   triaged("user", Low, approve("owner", 11)), want: Wait,
 		},
 		"LowConfidenceWithGuidance": {args: triaged("user", Low, comment("owner", "The cause is z.", 11)), want: Triage},
-		"InformationMissing":        {args: triaged("user", Information, nil), want: Wait},
-		"InformationAdded":          {args: triaged("user", Information, comment("user", "v0.2.0", 11)), want: Triage},
-		"InformationFromOthers":     {args: triaged("user", Information, comment("helper", "Same here.", 11)), want: Wait},
+		"Answered": {
+			reason: "There's nothing to change, whoever asked.",
+			args:   triaged("owner", Answer, nil), want: Wait,
+		},
+		"AnsweredAndApproved":   {args: triaged("user", Answer, approve("owner", 11)), want: Wait},
+		"InformationMissing":    {args: triaged("user", Information, nil), want: Wait},
+		"InformationAdded":      {args: triaged("user", Information, comment("user", "v0.2.0", 11)), want: Triage},
+		"InformationFromOthers": {args: triaged("user", Information, comment("helper", "Same here.", 11)), want: Wait},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {

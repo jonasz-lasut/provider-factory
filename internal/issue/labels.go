@@ -46,7 +46,7 @@ func Labels(i Issue, f Findings, maintainers Maintainers) (add, remove []string)
 		}
 	}
 	kinds := []string{string(Bug), string(Enhancement), string(Documentation), string(Question)}
-	if !slices.ContainsFunc(i.Labels, func(l string) bool { return slices.Contains(kinds, l) }) {
+	if f.Kind != "" && !slices.ContainsFunc(i.Labels, func(l string) bool { return slices.Contains(kinds, l) }) {
 		want = append(want, string(f.Kind))
 	}
 	if f.NewResource {

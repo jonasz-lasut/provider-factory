@@ -1,6 +1,6 @@
 {{- /*
-Description of a pull request that bumps the Terraform provider. A provider can
-replace this file with its own providers/<name>/bump-pull-request.md.tmpl.
+Description of a pull request. A provider can replace this file with its own
+providers/<name>/pull-request.md.tmpl.
 */ -}}
 {{ define "changes" }}{{ range . }}
 - `{{ .Resource }}`
@@ -11,8 +11,12 @@ replace this file with its own providers/<name>/bump-pull-request.md.tmpl.
 
 {{ .Written.Summary }}
 
+{{ if .Releases -}}
 Upstream releases: {{ range $i, $r := .Releases }}{{ if $i }}, {{ end }}[{{ $r }}](https://github.com/{{ $.Upstream }}/releases/tag/{{ $r }}){{ end }}.
+{{- end }}
 {{- with .Kinds }} New kinds: `{{ join . "`, `" }}`.{{ end }}
+
+{{ with .Issue }}Fixes #{{ . }}{{ end }}
 
 {{ if .Breaking }}
 ### Breaking changes

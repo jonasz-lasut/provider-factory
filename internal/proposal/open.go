@@ -14,10 +14,13 @@ import (
 	"github.com/jonasz-lasut/provider-factory/internal/forge"
 	"github.com/jonasz-lasut/provider-factory/internal/impact"
 	"github.com/jonasz-lasut/provider-factory/internal/render"
+	"github.com/jonasz-lasut/provider-factory/internal/review"
 )
 
 // Written is what a worker reports about its branch. The values are Markdown.
 type Written struct {
+	// Title is the title of a pull request that solves an issue.
+	Title string `json:"title,omitempty"`
 	// Summary says what changed, for a reviewer.
 	Summary string `json:"summary"`
 	// Upgrade says what users have to do. It's empty if they don't.
@@ -28,6 +31,10 @@ type Written struct {
 	Open []string `json:"open,omitempty"`
 	// Resources are kinds to test although no generated file shows a change.
 	Resources []string `json:"resources,omitempty"`
+	// GiveUp says why the approved change of an issue doesn't work.
+	GiveUp string `json:"giveUp,omitempty"`
+	// Replies answer the comments on a pull request.
+	Replies []review.Reply `json:"replies,omitempty"`
 }
 
 // LoadWritten reads the report of a worker.
@@ -42,7 +49,10 @@ func LoadWritten(path string) (Written, error) {
 	if err := d.Decode(&w); err != nil {
 		return w, fmt.Errorf("cannot parse the report: %w", err)
 	}
-	texts := []*string{&w.Summary, &w.Upgrade, &w.Tested}
+	texts := []*string{&w.Title, &w.Summary, &w.Upgrade, &w.Tested, &w.GiveUp}
+	for i := range w.Replies {
+		texts = append(texts, &w.Replies[i].Text)
+	}
 	for i := range w.Open {
 		texts = append(texts, &w.Open[i])
 	}
@@ -54,17 +64,22 @@ func LoadWritten(path string) (Written, error) {
 	if w.Summary == "" || w.Tested == "" {
 		return w, errors.New("the report needs a summary and what was tested")
 	}
+	if len(w.Title) > longestSubject || strings.Contains(w.Title, "\n") {
+		return w, fmt.Errorf("the title has to be one line of at most %d characters", longestSubject)
+	}
 	return w, nil
 }
 
-// TemplateName is the file with the layout of a bump's pull request.
-const TemplateName = "bump-pull-request.md.tmpl"
+// TemplateName is the file with the layout of a pull request.
+const TemplateName = "pull-request.md.tmpl"
 
-// Bump is what the text of a bump's pull request is made of.
-type Bump struct {
+// Description is what the text of a pull request is made of.
+type Description struct {
+	// Upstream and Releases are set for a bump of the Terraform provider.
 	Upstream string
-	From, To string
 	Releases []string
+	// Issue is the one that the pull request solves, or 0.
+	Issue    int
 	Written  Written
 	Breaking []crd.ResourceChanges
 	// Kinds are the new ones.
@@ -72,31 +87,25 @@ type Bump struct {
 	Examples examples.Selection
 }
 
-// NewBump collects the facts about a bump.
-func NewBump(upstream string, i impact.Impact, releases []string, w Written, s examples.Selection) (Bump, error) {
-	if i.TerraformProvider == nil {
-		return Bump{}, errors.New("the branch doesn't change the version of the Terraform provider")
-	}
-	b := Bump{
-		Upstream: upstream, From: i.TerraformProvider.From, To: i.TerraformProvider.To,
-		Releases: releases, Written: w, Breaking: crd.Group(i.Breaking()), Examples: s,
-	}
+// Describe collects the facts about a branch.
+func Describe(i impact.Impact, w Written, s examples.Selection) Description {
+	d := Description{Written: w, Breaking: crd.Group(i.Breaking()), Examples: s}
 	for _, c := range i.CRDs {
 		group, _, _ := strings.Cut(c.Group, ".")
-		if kind := c.Kind + "." + group; !c.Breaking && c.Path == "" && c.Version == "" && !slices.Contains(b.Kinds, kind) {
-			b.Kinds = append(b.Kinds, kind)
+		if kind := c.Kind + "." + group; !c.Breaking && c.Path == "" && c.Version == "" && !slices.Contains(d.Kinds, kind) {
+			d.Kinds = append(d.Kinds, kind)
 		}
 	}
-	return b, nil
+	return d
 }
 
-// Text renders the description of the pull request.
-func (b Bump) Text(template string) (string, error) { return render.Text(template, b) }
+// Text renders the description.
+func (d Description) Text(template string) (string, error) { return render.Text(template, d) }
 
 // Labels are the labels of the pull request.
-func (b Bump) Labels() []string {
+func (d Description) Labels() []string {
 	labels := []string{"automated"}
-	if len(b.Examples.Untested) > 0 || len(b.Written.Open) > 0 {
+	if len(d.Examples.Untested) > 0 || len(d.Written.Open) > 0 {
 		labels = append(labels, "needs:maintainer-intervention")
 	}
 	return labels
@@ -128,4 +137,50 @@ func Open(ctx context.Context, f Forge, r Request) (forge.PullRequest, error) {
 		errs = append(errs, f.Comment(ctx, pr.Number, c))
 	}
 	return pr, errors.Join(errs...)
+}
+
+// Conversation is what answering comments needs from GitHub.
+type Conversation interface {
+	EditBody(ctx context.Context, number int, body string) error
+	AddLabels(ctx context.Context, number int, labels ...string) error
+	ReplyOnLine(ctx context.Context, number int, comment int64, body string) error
+	Comment(ctx context.Context, number int, body string) error
+}
+
+// Update is a round of answers on a pull request.
+type Update struct {
+	Number   int
+	Body     string
+	Decision review.Decision
+	Replies  []review.Reply
+	// Commits are the subjects of the pushed commits. There can be none.
+	Commits []string
+	// Labels and Tests are only for new commits.
+	Labels, Tests []string
+}
+
+// Publish answers the comments. The answer with the marker comes after the others:
+// if something fails before it, the next round starts again.
+func (u Update) Publish(ctx context.Context, f Conversation) error {
+	if err := f.EditBody(ctx, u.Number, u.Body); err != nil {
+		return err
+	}
+	for _, r := range u.Replies {
+		if slices.ContainsFunc(u.Decision.New, func(c review.Comment) bool { return c.ID == r.Comment && c.OnLine() }) {
+			if err := f.ReplyOnLine(ctx, u.Number, r.Comment, r.Text); err != nil {
+				return err
+			}
+		}
+	}
+	if err := f.Comment(ctx, u.Number, review.Answer(u.Decision, u.Replies, u.Decision.Seen(), u.Commits)); err != nil {
+		return err
+	}
+	if len(u.Commits) == 0 {
+		return nil
+	}
+	errs := []error{f.AddLabels(ctx, u.Number, u.Labels...)}
+	for _, c := range u.Tests {
+		errs = append(errs, f.Comment(ctx, u.Number, c))
+	}
+	return errors.Join(errs...)
 }

@@ -5,8 +5,10 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/go-cmp/cmp"
 
@@ -15,9 +17,10 @@ import (
 	"github.com/jonasz-lasut/provider-factory/internal/forge"
 	"github.com/jonasz-lasut/provider-factory/internal/impact"
 	"github.com/jonasz-lasut/provider-factory/internal/render"
+	"github.com/jonasz-lasut/provider-factory/internal/review"
 )
 
-func TestBumpText(t *testing.T) {
+func TestDescriptionText(t *testing.T) {
 	const group = "shop.example.org"
 	breaking := []crd.Change{
 		{Group: group, Kind: "Widget", Version: "v1", Path: "spec.forProvider.size", Summary: "type changed from string to object", Breaking: true},
@@ -28,6 +31,9 @@ func TestBumpText(t *testing.T) {
 		changes  []crd.Change
 		written  Written
 		examples examples.Selection
+		upstream string
+		releases []string
+		issue    int
 	}
 	cases := map[string]struct {
 		args args
@@ -35,6 +41,7 @@ func TestBumpText(t *testing.T) {
 	}{
 		"breaking": {
 			args: args{
+				upstream: "o/terraform-provider-x", releases: []string{"v0.2.0", "v0.3.0"},
 				changes: append(breaking, kind),
 				written: Written{Summary: "Updates the Terraform provider.", Upgrade: "Set `size` as an object.", Tested: "The unit tests pass.", Open: []string{"Keep the old name?"}},
 				examples: examples.Selection{
@@ -45,7 +52,14 @@ func TestBumpText(t *testing.T) {
 			want: []string{"automated", "needs:maintainer-intervention"},
 		},
 		"quiet": {
-			args: args{written: Written{Summary: "Updates the Terraform provider.", Tested: "The unit tests pass."}},
+			args: args{
+				upstream: "o/terraform-provider-x", releases: []string{"v0.2.0", "v0.3.0"},
+				written: Written{Summary: "Updates the Terraform provider.", Tested: "The unit tests pass."},
+			},
+			want: []string{"automated"},
+		},
+		"issue": {
+			args: args{issue: 4, written: Written{Title: "Document it", Summary: "Documents the field.", Tested: "Nothing to run."}},
 			want: []string{"automated"},
 		},
 	}
@@ -56,10 +70,8 @@ func TestBumpText(t *testing.T) {
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			i := impact.Impact{TerraformProvider: &impact.Bump{From: "0.1.0", To: "0.3.0"}, CRDs: tc.args.changes}
-			b, err := NewBump("o/terraform-provider-x", i, []string{"v0.2.0", "v0.3.0"}, tc.args.written, tc.args.examples)
-			if err != nil {
-				t.Fatal(err)
-			}
+			b := Describe(i, tc.args.written, tc.args.examples)
+			b.Upstream, b.Releases, b.Issue = tc.args.upstream, tc.args.releases, tc.args.issue
 			if diff := cmp.Diff(tc.want, b.Labels()); diff != "" {
 				t.Errorf("labels: -want, +got:\n%s", diff)
 			}
@@ -153,6 +165,47 @@ func TestLoadWritten(t *testing.T) {
 			_, err := LoadWritten(path)
 			if diff := cmp.Diff(tc.want, err == nil); diff != "" {
 				t.Errorf("-want, +got:\n%s\nerror: %v", diff, err)
+			}
+		})
+	}
+}
+
+func (f *fakeForge) EditBody(_ context.Context, _ int, body string) error {
+	return f.call("edit", body)
+}
+
+func (f *fakeForge) ReplyOnLine(_ context.Context, _ int, comment int64, body string) error {
+	return f.call("reply", strconv.FormatInt(comment, 10), body)
+}
+
+func TestPublish(t *testing.T) {
+	type want struct {
+		Calls []string
+		Err   bool
+	}
+	seen := time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC)
+	d := review.Decision{New: []review.Comment{{ID: 1, Body: "Why?", At: seen}, {ID: 2, Body: "Rename it.", Path: "a.go", At: seen}}}
+	replies := []review.Reply{{Comment: 1, Text: "Because."}, {Comment: 2, Text: "Renamed."}}
+	answer := func(commits ...string) string { return "comment " + review.Answer(d, replies, seen, commits) }
+	cases := map[string]struct {
+		reason, fail string
+		args         []string // commits
+		want         want
+	}{
+		"OnlyAnswers": {reason: "Nothing has to be tested again.", want: want{Calls: []string{"edit body", "reply 2 Renamed.", answer()}}},
+		"Commits": {
+			args: []string{"fix: rename it"},
+			want: want{Calls: []string{"edit body", "reply 2 Renamed.", answer("fix: rename it"), "label automated", "comment /test"}},
+		},
+		"NoReply": {reason: "The next round starts again without the marker.", fail: "reply", want: want{Calls: []string{"edit body", "reply 2 Renamed."}, Err: true}},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			f := &fakeForge{fail: tc.fail}
+			u := Update{Number: 7, Body: "body", Decision: d, Replies: replies, Commits: tc.args, Labels: []string{"automated"}, Tests: []string{"/test"}}
+			err := u.Publish(t.Context(), f)
+			if diff := cmp.Diff(tc.want, want{Calls: f.calls, Err: err != nil}); diff != "" {
+				t.Errorf("%s\n-want, +got:\n%s", tc.reason, diff)
 			}
 		})
 	}

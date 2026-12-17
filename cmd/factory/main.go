@@ -47,6 +47,12 @@ type cli struct {
 		Prompt  issuePromptCmd  `cmd:"" help:"Print the instructions for the worker that triages an issue."`
 		Comment issueCommentCmd `cmd:"" help:"Publish a triage: the comment and the labels."`
 	} `cmd:"" help:"Triage and solve issues."`
+	Change struct {
+		Next    changeNextCmd    `cmd:"" help:"Show whether there's something to change for an issue or a pull request. Changes nothing."`
+		Prompt  changePromptCmd  `cmd:"" help:"Print the instructions for the worker that solves an issue or answers the comments on a pull request."`
+		Publish changePublishCmd `cmd:"" help:"Publish the work: open the pull request, or add the commits and answer the comments."`
+	} `cmd:"" help:"Solve issues and revise pull requests."`
+	Poll     pollCmd `cmd:"" help:"Look for new issues and comments, and start the workflows for them."`
 	Resource struct {
 		Audit auditCmd `cmd:"" help:"Show what may be forgotten in the resources and fields that a change adds: references, singleton lists, secrets, examples."`
 	} `cmd:"" help:"Add resources."`

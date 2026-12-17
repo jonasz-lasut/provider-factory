@@ -13,7 +13,6 @@ import (
 	"golang.org/x/mod/semver"
 
 	"github.com/jonasz-lasut/provider-factory/internal/bump"
-	"github.com/jonasz-lasut/provider-factory/internal/examples"
 	"github.com/jonasz-lasut/provider-factory/internal/forge"
 	"github.com/jonasz-lasut/provider-factory/internal/git"
 	"github.com/jonasz-lasut/provider-factory/internal/impact"
@@ -252,55 +251,27 @@ func (cmd openCmd) Run(ctx context.Context, c *cli) error {
 	if err != nil {
 		return err
 	}
-	target, err := cmd.pinned(ctx, p, repo, base, head)
+	target, err := pinned(ctx, p, repo, base, head)
 	if err != nil {
 		return err
 	}
-	changes, err := impact.Assess(ctx, repo, p, base, head)
+	d, body, err := describe(ctx, c, cmd.Provider, p, repo, base, head, target.Branch(), written)
 	if err != nil {
 		return err
-	}
-	selection, err := examples.Select(ctx, repo, p, base, head, written.Resources)
-	if err != nil {
-		return err
-	}
-	b, err := proposal.NewBump(p.TerraformProvider.Repository, changes, target.Releases, written, selection)
-	if err != nil {
-		return err
-	}
-	template, err := render.Load(proposal.TemplateName, c.path("templates"), c.path("providers"), cmd.Provider)
-	if err != nil {
-		return err
-	}
-	body, err := b.Text(template)
-	if err != nil {
-		return err
-	}
-	request := proposal.Request{
-		Branch: target.Branch(), Base: p.Branch, Title: "Bump terraform provider to " + target.To, Body: body,
-		Labels: b.Labels(), Comments: selection.Comments(),
-	}
-	if cmd.DryRun {
-		fmt.Printf("# %s\n\nLabels: %s\n\n%s\n%s\n", request.Title, strings.Join(request.Labels, ", "), request.Body, strings.Join(request.Comments, "\n"))
-		return nil
 	}
 	github, err := forge.New(p.Owner(), p.Name(), cmd.Token)
 	if err != nil {
 		return err
 	}
-	if err := repo.Push(ctx, p.URL(), cmd.Token, head, request.Branch); err != nil {
-		return err
-	}
-	pr, err := proposal.Open(ctx, github, request)
-	if pr.URL != "" {
-		fmt.Println(pr.URL)
-	}
-	return err
+	return publish(ctx, p, github, repo, cmd.Token, head, proposal.Request{
+		Branch: target.Branch(), Base: p.Branch, Title: "Bump terraform provider to " + target.To, Body: body,
+		Labels: d.Labels(), Comments: d.Examples.Comments(),
+	}, cmd.DryRun)
 }
 
 // pinned returns the bump that a branch makes, after checking it upstream. The
 // worker could have changed the pins.
-func (cmd openCmd) pinned(ctx context.Context, p profile.Profile, repo *git.Repo, base, head string) (bump.Target, error) {
+func pinned(ctx context.Context, p profile.Profile, repo *git.Repo, base, head string) (bump.Target, error) {
 	var none bump.Target
 	before, err := repo.Show(ctx, base, "Makefile")
 	if err != nil {

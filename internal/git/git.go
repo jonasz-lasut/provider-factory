@@ -164,8 +164,8 @@ func (r *Repo) MergeBase(ctx context.Context, a, b string) (string, error) {
 	return strings.TrimSpace(out), err
 }
 
-// Push creates a branch in a repository on GitHub. It never overwrites one. The
-// token is passed through the environment, so it isn't in the process list.
+// Push creates a branch in a repository on GitHub, or adds commits to it. It never
+// overwrites commits. The token is passed through the environment, so it isn't in the process list.
 func (r *Repo) Push(ctx context.Context, url, token, commit, branch string) error {
 	cmd := exec.CommandContext(ctx, "git", "-C", r.dir, "push", "--quiet", url, commit+":refs/heads/"+branch) //nolint:gosec // no shell
 	basic := base64.StdEncoding.EncodeToString([]byte("x-access-token:" + token))

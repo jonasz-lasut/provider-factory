@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -15,7 +16,19 @@ import (
 const ApprovedLabel = "factory:approved"
 
 // Branch is the name of the branch for an issue.
-func Branch(number int) string { return fmt.Sprintf("factory/issue-%d", number) }
+func Branch(number int) string { return fmt.Sprintf("%s%d", branchPrefix, number) }
+
+const branchPrefix = "factory/issue-"
+
+// FromBranch returns the issue that a branch is for, or 0.
+func FromBranch(branch string) int {
+	if rest, ok := strings.CutPrefix(branch, branchPrefix); ok {
+		if number, err := strconv.Atoi(rest); err == nil {
+			return number
+		}
+	}
+	return 0
+}
 
 // Issue is the state of an issue on GitHub.
 type Issue struct {

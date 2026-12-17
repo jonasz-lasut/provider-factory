@@ -1,0 +1,23 @@
+{
+  "type": "object",
+  "properties": {
+    "title": {"type": "string"},
+    "summary": {"type": "string"},
+    "upgrade": {"type": "string"},
+    "tested": {"type": "string"},
+    "open": {"type": "array", "items": {"type": "string"}},
+    "resources": {"type": "array", "items": {"type": "string"}},
+    "replies": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {"comment": {"type": "integer"}, "text": {"type": "string"}},
+        "required": ["comment", "text"],
+        "additionalProperties": false
+      }
+    },
+    "giveUp": {"type": "string"}
+  },
+  "required": ["summary", "tested"],
+  "additionalProperties": false
+}

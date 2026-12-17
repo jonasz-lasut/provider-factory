@@ -21,6 +21,7 @@ on:
 
 permissions:
   contents: read
+  packages: read
 
 concurrency:
   group: release-${{ inputs.provider }}
@@ -50,6 +51,15 @@ jobs:
           repository=$(yq .repository "providers/$PROVIDER/profile.yaml")
           echo "owner=${repository%/*}" >> "$GITHUB_OUTPUT"
           echo "name=${repository#*/}" >> "$GITHUB_OUTPUT"
+
+      # ghcr.io answers an anonymous request for a missing package with "denied",
+      # the same as for a private one.
+      - name: Sign in to ghcr.io
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Plan
         run: ./factory release plan "$PROVIDER" --channel "$CHANNEL" | tee -a "$GITHUB_STEP_SUMMARY"

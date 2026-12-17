@@ -35,6 +35,11 @@ env:
   ISSUE: ${{ inputs.issue }}
   FACTORY_APP_SLUG: ${{ vars.FACTORY_APP_SLUG }}
 
+# The default shell doesn't notice a failure in front of a pipe.
+defaults:
+  run:
+    shell: bash
+
 jobs:
   work:
     runs-on: ubuntu-latest

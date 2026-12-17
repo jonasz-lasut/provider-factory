@@ -8,6 +8,11 @@ on:
 permissions:
   contents: read
 
+# The default shell doesn't notice a failure in front of a pipe.
+defaults:
+  run:
+    shell: bash
+
 jobs:
   test:
     runs-on: ubuntu-latest

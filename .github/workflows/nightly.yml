@@ -21,6 +21,11 @@ permissions:
 concurrency:
   group: nightly-${{ inputs.provider }}
 
+# The default shell doesn't notice a failure in front of a pipe.
+defaults:
+  run:
+    shell: bash
+
 jobs:
   nightly:
     runs-on: ubuntu-latest

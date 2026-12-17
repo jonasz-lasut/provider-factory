@@ -12,6 +12,11 @@ permissions: {}
 
 concurrency: upjet-bugs
 
+# The default shell doesn't notice a failure in front of a pipe.
+defaults:
+  run:
+    shell: bash
+
 jobs:
   sync:
     runs-on: ubuntu-latest

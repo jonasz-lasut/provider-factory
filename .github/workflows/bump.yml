@@ -30,6 +30,11 @@ env:
   # The commits belong to the app. The number is the ID of its bot account.
   FACTORY_COMMIT_EMAIL: 370263055+provider-factory-jlasut[bot]@users.noreply.github.com
 
+# The default shell doesn't notice a failure in front of a pipe.
+defaults:
+  run:
+    shell: bash
+
 jobs:
   # Claude runs here, without any access to GitHub.
   work:

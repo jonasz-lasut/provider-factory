@@ -130,6 +130,34 @@ func (r *Repo) Log(ctx context.Context, base, head string) ([]Commit, error) {
 	return commits, nil
 }
 
+// Contains reports whether the history of a commit has a change, either itself or
+// as a cherry-pick. Release branches get fixes as cherry-picks, whose message
+// names the original. For a merge, all commits that it brought have to be there.
+func (r *Repo) Contains(ctx context.Context, commit, change string) (bool, error) {
+	base, err := r.MergeBase(ctx, commit, change)
+	if err != nil {
+		return false, err
+	}
+	if base == change {
+		return true, nil
+	}
+	out, err := r.run(ctx, "log", "--no-merges", "--format=%H", change+"^1.."+change)
+	if err != nil {
+		return false, err
+	}
+	originals := strings.Fields(out)
+	for _, original := range originals {
+		picked, err := r.run(ctx, "log", "--max-count=1", "--format=%H", "--fixed-strings", "--grep=cherry picked from commit "+original, commit)
+		if err != nil {
+			return false, err
+		}
+		if picked == "" {
+			return false, nil
+		}
+	}
+	return len(originals) > 0, nil
+}
+
 // MergeBase returns the newest common commit.
 func (r *Repo) MergeBase(ctx context.Context, a, b string) (string, error) {
 	out, err := r.run(ctx, "merge-base", a, b)

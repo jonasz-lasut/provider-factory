@@ -52,6 +52,10 @@ type cli struct {
 	Examples struct {
 		Select selectCmd `cmd:"" help:"Show which examples test the changes between two commits, and what they can't test."`
 	} `cmd:"" help:"Test changes end to end."`
+	Upjet struct {
+		Bugs bugsCmd `cmd:"" help:"Show which known bugs of upjet a version of the provider has, and which an update solves."`
+		Sync syncCmd `cmd:"" help:"Update the notes about bugs from their issues: mark fixed ones with the commit, delete solved ones, list new ones."`
+	} `cmd:"" help:"Track known bugs of upjet."`
 	Diff diffCmd `cmd:"" help:"Show what changed for users between two commits of a provider."`
 }
 

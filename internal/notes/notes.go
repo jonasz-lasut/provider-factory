@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -22,6 +23,49 @@ type Note struct {
 	Verified    string   `json:"verified"`
 	Sources     []string `json:"sources,omitempty"`
 	Body        string   `json:"-"`
+	// Issue, Status and FixedBy describe a bug in another project. FixedBy is the
+	// commit on the main branch of that project.
+	Issue   string `json:"issue,omitempty"`
+	Status  Status `json:"status,omitempty"`
+	FixedBy string `json:"fixedBy,omitempty"`
+}
+
+// Status is the state of a bug in another project.
+type Status string
+
+// States of a bug.
+const (
+	Open     Status = "open"
+	Fixed    Status = "fixed"
+	Declined Status = "declined"
+)
+
+var commit = regexp.MustCompile(`^[0-9a-f]{40}$`)
+
+func (n Note) validate() error {
+	if n.Description == "" || len(n.Tags) == 0 || n.Verified == "" {
+		return errors.New("a description, tags and the date of the last check are required")
+	}
+	switch n.Status {
+	case "":
+		if n.Issue != "" || n.FixedBy != "" {
+			return errors.New("an issue needs a status")
+		}
+	case Fixed:
+		if !commit.MatchString(n.FixedBy) {
+			return errors.New("a fixed bug needs the full ID of the commit")
+		}
+	case Open, Declined:
+		if n.FixedBy != "" {
+			return fmt.Errorf("a bug with the status %s can't have a commit", n.Status)
+		}
+	default:
+		return fmt.Errorf("unknown status %q", n.Status)
+	}
+	if n.Status != "" && n.Issue == "" {
+		return errors.New("a status needs an issue")
+	}
+	return nil
 }
 
 // Load reads the notes with the tag task/<task> from the directories, in the
@@ -67,18 +111,19 @@ func parse(raw []byte) (Note, error) {
 	if err := yaml.UnmarshalStrict(head, &n); err != nil {
 		return n, err
 	}
-	if n.Description == "" || len(n.Tags) == 0 || n.Verified == "" {
-		return n, errors.New("a description, tags and the date of the last check are required")
-	}
 	n.Body = strings.TrimSpace(string(body))
-	return n, nil
+	return n, n.validate()
 }
 
 // Text joins notes into one Markdown document.
 func Text(all []Note) string {
 	var b strings.Builder
 	for _, n := range all {
-		fmt.Fprintf(&b, "## %s\n\n%s\n\n%s\n\n", strings.TrimSuffix(filepath.Base(n.Path), ".md"), n.Description, n.Body)
+		fmt.Fprintf(&b, "## %s\n\n%s\n\n", strings.TrimSuffix(filepath.Base(n.Path), ".md"), n.Description)
+		if n.Status != "" {
+			fmt.Fprintf(&b, "Status: %s\n\n", strings.TrimSpace(fmt.Sprintf("%s %s", n.Status, n.FixedBy)))
+		}
+		fmt.Fprintf(&b, "%s\n\n", n.Body)
 	}
 	return b.String()
 }

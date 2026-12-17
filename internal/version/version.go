@@ -93,6 +93,16 @@ func (h History) LatestMinor() (Version, bool) {
 	return first, ok
 }
 
+// PreviousMinor returns the release that started the minor version before the
+// latest one.
+func (h History) PreviousMinor() (Version, bool) {
+	latest, ok := h.LatestMinor()
+	if !ok {
+		return Version{}, false
+	}
+	return h.Before(latest).LatestMinor()
+}
+
 // LatestNightly returns the highest nightly of the next minor version.
 func (h History) LatestNightly() (Version, bool) {
 	next := h.NextMinor()

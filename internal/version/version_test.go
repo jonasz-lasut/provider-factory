@@ -33,7 +33,7 @@ func TestParse(t *testing.T) {
 
 func TestNext(t *testing.T) {
 	type want struct {
-		Nightly, Minor, Since string
+		Nightly, Minor, Since, Previous string
 	}
 	cases := map[string]struct {
 		args []string
@@ -44,7 +44,8 @@ func TestNext(t *testing.T) {
 		"FirstNightlyOfMinor":   {args: []string{"v0.1.0-nightly.4", "v0.1.0"}, want: want{Nightly: "v0.2.0-nightly.1", Minor: "v0.2.0", Since: "v0.1.0"}},
 		"TenFollowsNine":        {args: []string{"v0.1.0", "v0.2.0-nightly.9", "v0.2.0-nightly.10", "v0.2.0-nightly.2"}, want: want{Nightly: "v0.2.0-nightly.11", Minor: "v0.2.0", Since: "v0.1.0"}},
 		"PatchKeepsNightlies":   {args: []string{"v0.1.0", "v0.2.0-nightly.1", "v0.1.1"}, want: want{Nightly: "v0.2.0-nightly.2", Minor: "v0.2.0", Since: "v0.1.0"}},
-		"PatchOfAnOlderRelease": {args: []string{"v0.2.0", "v0.1.1"}, want: want{Nightly: "v0.3.0-nightly.1", Minor: "v0.3.0", Since: "v0.2.0"}},
+		"PatchOfAnOlderRelease": {args: []string{"v0.2.0", "v0.1.1"}, want: want{Nightly: "v0.3.0-nightly.1", Minor: "v0.3.0", Since: "v0.2.0", Previous: "v0.1.1"}},
+		"PreviousMinor":         {args: []string{"v0.1.0", "v0.2.0", "v0.2.1", "v0.3.0-nightly.1", "v0.3.0", "v0.3.1"}, want: want{Nightly: "v0.4.0-nightly.1", Minor: "v0.4.0", Since: "v0.3.0", Previous: "v0.2.0"}},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -59,6 +60,9 @@ func TestNext(t *testing.T) {
 			got := want{Nightly: h.NextNightly().String(), Minor: h.NextMinor().String()}
 			if since, ok := h.LatestMinor(); ok {
 				got.Since = since.String()
+			}
+			if previous, ok := h.PreviousMinor(); ok {
+				got.Previous = previous.String()
 			}
 			if diff := cmp.Diff(tc.want, got); diff != "" {
 				t.Errorf("-want, +got:\n%s", diff)

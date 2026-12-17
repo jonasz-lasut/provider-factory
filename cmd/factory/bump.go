@@ -162,6 +162,9 @@ func (cmd promptCmd) Run(ctx context.Context, c *cli) error {
 	if err != nil {
 		return err
 	}
+	if all, err = dropSolved(ctx, repo, "HEAD", all); err != nil {
+		return err
+	}
 	template, err := os.ReadFile(filepath.Join(c.path("prompts"), "bump.md.tmpl"))
 	if err != nil {
 		return fmt.Errorf("cannot read the prompt: %w", err)

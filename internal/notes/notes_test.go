@@ -43,7 +43,14 @@ func TestParse(t *testing.T) {
 		"NoFrontMatter": {args: "Text.\n", want: want{Err: true}},
 		"NoEnd":         {args: "---\ndescription: d\n", want: want{Err: true}},
 		"NoTags":        {args: "---\ndescription: d\nverified: 2026-12-17\n---\nText.\n", want: want{Err: true}},
-		"UnknownField":  {args: "---\ndescription: d\ntags: [a]\nverified: 2026-12-17\ntag: b\n---\nText.\n", want: want{Err: true}},
+		"FixedBug": {
+			args: "---\ndescription: d\ntags: [a]\nverified: 2026-12-17\nissue: i\nstatus: fixed\nfixedBy: 760f17e7ad3176bd1a1d4ee02a8d2ffb5a5b4ba3\n---\nText.\n",
+			want: want{Note: Note{Description: "d", Tags: []string{"a"}, Verified: "2026-12-17", Issue: "i", Status: Fixed, FixedBy: "760f17e7ad3176bd1a1d4ee02a8d2ffb5a5b4ba3", Body: "Text."}},
+		},
+		"FixedWithoutCommit": {args: "---\ndescription: d\ntags: [a]\nverified: 2026-12-17\nissue: i\nstatus: fixed\n---\nText.\n", want: want{Err: true}},
+		"OpenWithCommit":     {args: "---\ndescription: d\ntags: [a]\nverified: 2026-12-17\nissue: i\nstatus: open\nfixedBy: 760f17e7ad3176bd1a1d4ee02a8d2ffb5a5b4ba3\n---\nText.\n", want: want{Err: true}},
+		"UnknownStatus":      {args: "---\ndescription: d\ntags: [a]\nverified: 2026-12-17\nissue: i\nstatus: done\n---\nText.\n", want: want{Err: true}},
+		"UnknownField":       {args: "---\ndescription: d\ntags: [a]\nverified: 2026-12-17\ntag: b\n---\nText.\n", want: want{Err: true}},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -37,6 +38,8 @@ type Written struct {
 	Replies []review.Reply `json:"replies,omitempty"`
 }
 
+var resource = regexp.MustCompile(`^[A-Z][A-Za-z0-9]*\.[a-z0-9-]+$`)
+
 // LoadWritten reads the report of a worker.
 func LoadWritten(path string) (Written, error) {
 	var w Written
@@ -63,6 +66,11 @@ func LoadWritten(path string) (Written, error) {
 	}
 	if w.Summary == "" || w.Tested == "" {
 		return w, errors.New("the report needs a summary and what was tested")
+	}
+	for _, r := range w.Resources {
+		if !resource.MatchString(r) {
+			return w, fmt.Errorf("%q isn't a kind like Agent.managedagents", r)
+		}
 	}
 	if len(w.Title) > longestSubject || strings.Contains(w.Title, "\n") {
 		return w, fmt.Errorf("the title has to be one line of at most %d characters", longestSubject)
@@ -99,8 +107,12 @@ func Describe(i impact.Impact, w Written, s examples.Selection) Description {
 	return d
 }
 
-// Text renders the description.
-func (d Description) Text(template string) (string, error) { return render.Text(template, d) }
+// Text renders the description. The facts come from files that a worker wrote, so
+// they need the same care as its report.
+func (d Description) Text(template string) (string, error) {
+	text, err := render.Text(template, d)
+	return render.Quiet(text), err
+}
 
 // Labels are the labels of the pull request.
 func (d Description) Labels() []string {

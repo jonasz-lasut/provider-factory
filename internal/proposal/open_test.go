@@ -153,6 +153,8 @@ func TestLoadWritten(t *testing.T) {
 	}{
 		"Complete":     {args: `{"summary":"s","tested":"t","open":["q"]}`, want: true},
 		"NoTests":      {args: `{"summary":"s"}`},
+		"Resources":    {args: `{"summary":"s","tested":"t","resources":["Agent.managedagents"]}`, want: true},
+		"NoResource":   {args: `{"summary":"s","tested":"t","resources":["Agent.managedagents @someone"]}`},
 		"UnknownField": {args: `{"summary":"s","tested":"t","merge":true}`},
 		"NoJSON":       {args: "Done."},
 	}
@@ -208,5 +210,20 @@ func TestPublish(t *testing.T) {
 				t.Errorf("%s\n-want, +got:\n%s", tc.reason, diff)
 			}
 		})
+	}
+}
+
+func TestDescriptionIsHarmless(t *testing.T) {
+	d := Description{
+		Written:  Written{Summary: "s", Tested: "t"},
+		Examples: examples.Selection{Untested: []examples.Untested{{Resource: "Gadget.shop", Reason: "@someone see o/r#1 /test-examples=\"a.yaml\" <!-- x"}}},
+	}
+	got, err := d.Text("{{ range .Examples.Untested }}{{ .Reason }}{{ end }}")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "@\u200bsomeone see [o/r 1](https://redirect.github.com/o/r/issues/1) /\u200btest-examples=\"a.yaml\" &lt;!-- x"
+	if diff := cmp.Diff(want, strings.TrimSpace(got)); diff != "" {
+		t.Errorf("-want, +got:\n%s", diff)
 	}
 }

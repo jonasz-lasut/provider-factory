@@ -57,7 +57,7 @@ func Answer(d Decision, replies []Reply, seen time.Time, commits []string) strin
 	}
 	b.WriteString("New commits:\n")
 	for _, c := range commits {
-		fmt.Fprintf(&b, "- %s\n", c)
+		fmt.Fprintf(&b, "- %s\n", render.Quiet(c))
 	}
 	b.WriteString("\nThe checks and the end-to-end tests run again, and an earlier approval doesn't cover these commits.\n")
 	return b.String()

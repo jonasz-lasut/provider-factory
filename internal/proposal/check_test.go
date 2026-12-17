@@ -39,6 +39,7 @@ func TestCheck(t *testing.T) {
 		"Attribution":      {branch: change("fix(x): y\n\nCo-Authored-By: Claude <x@example.com>"), want: []string{"attribution"}},
 		"Workflow":         {branch: file(".github/workflows/ci.yml"), want: []string{".github/workflows/ci.yml may only"}},
 		"Denylist":         {branch: file(".factory/test-examples-denylist.yaml"), want: []string{".factory/test-examples-denylist.yaml may only"}},
+		"OwnersInDocs":     {branch: file("docs/CODEOWNERS"), want: []string{"docs/CODEOWNERS may only"}},
 		"Owners":           {branch: file("CODEOWNERS"), want: []string{"CODEOWNERS may only"}},
 		"BuildSubmodule":   {branch: file("build"), want: []string{"build may only"}},
 		"SimilarFileNames": {branch: file("builder/OWNERS.md")},

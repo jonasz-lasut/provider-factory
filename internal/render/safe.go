@@ -27,7 +27,7 @@ func Safe(markdown string) (string, error) {
 	case strings.Contains(markdown, "<!--"):
 		return "", errors.New("the text has a hidden comment")
 	}
-	return strings.TrimSpace(quiet(unescape(markdown))), nil
+	return strings.TrimSpace(Quiet(unescape(markdown))), nil
 }
 
 var escapes = strings.NewReplacer(`\\`, `\`, `\n`, "\n", `\t`, "\t", `\"`, `"`)
@@ -65,7 +65,7 @@ func Quote(text string) string {
 	if len(runes) > longestQuote {
 		runes, more = runes[:longestQuote], true
 	}
-	quote := "> " + quiet(strings.ReplaceAll(string(runes), "<!--", "&lt;!--"))
+	quote := "> " + Quiet(string(runes))
 	if more {
 		quote += " ..."
 	}
@@ -74,8 +74,10 @@ func Quote(text string) string {
 
 const longestQuote = 200
 
-// quiet takes the effect from commands, mentions and references.
-func quiet(markdown string) string {
+// Quiet takes the effect from commands, mentions, references to other projects and
+// hidden comments. Doing it twice changes nothing.
+func Quiet(markdown string) string {
+	markdown = strings.ReplaceAll(markdown, "<!--", "&lt;!--")
 	// A comment with this command starts tests, also if it's in a code block.
 	markdown = strings.ReplaceAll(markdown, "/test-examples", "/\u200btest-examples")
 	return outsideCode(markdown, unlink)

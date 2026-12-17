@@ -22,7 +22,7 @@ var (
 const longestSubject = 72
 
 // Files that decide who may change the repository and how it's tested.
-var protected = []string{".github/", ".factory/", "CODEOWNERS", "OWNERS.md", ".gitmodules", "build"}
+var protected = []string{".github/", ".factory/", "CODEOWNERS", "docs/CODEOWNERS", "OWNERS.md", ".gitmodules", "build"}
 
 // Check lists what's wrong with the commits that head has on top of base. The
 // author is the e-mail address that all of them must have.

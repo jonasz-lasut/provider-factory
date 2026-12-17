@@ -1,0 +1,204 @@
+name: Triage
+run-name: Triage issue ${{ inputs.issue }} of ${{ inputs.provider }}
+
+# Claude reads the issue in a job without access to GitHub. A second job checks
+# the answer, and publishes it as the app.
+
+on:
+  workflow_dispatch:
+    inputs:
+      provider:
+        description: Directory in providers/
+        required: true
+        default: anthropic
+      issue:
+        description: Number of the issue
+        required: true
+      model:
+        description: Model ID
+        default: claude-opus-5-5
+      budget:
+        description: Most that Claude may cost, in USD
+        default: "3"
+      dry-run:
+        description: Show the comment instead of publishing it
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: triage-${{ inputs.provider }}-${{ inputs.issue }}
+
+env:
+  PROVIDER: ${{ inputs.provider }}
+  ISSUE: ${{ inputs.issue }}
+  FACTORY_APP_SLUG: ${{ vars.FACTORY_APP_SLUG }}
+
+jobs:
+  work:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      action: ${{ steps.next.outputs.action }}
+      digest: ${{ steps.prompt.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: factory-source
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: factory-source/go.mod
+          cache-dependency-path: factory-source/go.sum
+
+      - name: Build the factory command
+        run: |
+          cd factory-source
+          mkdir -p "$RUNNER_TEMP/bin" "$RUNNER_TEMP/work"
+          go build -o "$RUNNER_TEMP/bin/factory" ./cmd/factory
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          echo "FACTORY_HOME=$PWD" >> "$GITHUB_ENV"
+          echo "WORK=$RUNNER_TEMP/work" >> "$GITHUB_ENV"
+
+      - name: Decide
+        id: next
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          factory issue next "$PROVIDER" "$ISSUE" --json | tee next.json
+          jq -r '"\(.action): \(.reason)"' next.json >> "$GITHUB_STEP_SUMMARY"
+          profile="$FACTORY_HOME/providers/$PROVIDER/profile.yaml"
+          {
+            echo "action=$(jq -r .action next.json)"
+            echo "repository=$(yq .repository "$profile")"
+            echo "branch=$(yq .branch "$profile")"
+            echo "upstream=$(yq .terraformProvider.repository "$profile")"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.next.outputs.action == 'triage'
+        with:
+          repository: ${{ steps.next.outputs.repository }}
+          ref: ${{ steps.next.outputs.branch }}
+          path: provider
+          fetch-depth: 0
+          submodules: true
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: steps.next.outputs.action == 'triage'
+        with:
+          go-version-file: provider/go.mod
+          cache-dependency-path: provider/go.sum
+
+      - name: Write the instructions
+        id: prompt
+        if: steps.next.outputs.action == 'triage'
+        working-directory: provider
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          UPSTREAM: ${{ steps.next.outputs.upstream }}
+        run: |
+          git clone --quiet "https://github.com/$UPSTREAM" "$WORK/upstream"
+          make provider-source
+          factory upjet bugs "$PROVIDER" --checkout . | tee "$WORK/upjet-bugs.txt"
+          factory issue prompt "$PROVIDER" "$ISSUE" --checkout . --work "$WORK" > "$WORK/prompt.md"
+          {
+            echo "file=$WORK/prompt.md"
+            echo "schema=$(jq -c . "$FACTORY_HOME/prompts/triage.schema.json")"
+            echo "digest=$(cat "$WORK/issue.sha256")"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Triage
+        id: claude
+        if: steps.next.outputs.action == 'triage'
+        timeout-minutes: 30
+        uses: ./factory-source/.github/actions/claude
+        with:
+          directory: ${{ github.workspace }}/provider
+          prompt-file: ${{ steps.prompt.outputs.file }}
+          schema: ${{ steps.prompt.outputs.schema }}
+          model: ${{ inputs.model }}
+          budget: ${{ inputs.budget }}
+          federation-rule-id: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
+          organization-id: ${{ secrets.ANTHROPIC_ORGANIZATION_ID }}
+          service-account-id: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
+          workspace-id: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
+
+      - name: Pack the result
+        id: pack
+        if: always() && steps.claude.outcome != 'skipped'
+        env:
+          REPORT: ${{ steps.claude.outputs.answer }}
+          LOG: ${{ steps.claude.outputs.log }}
+        run: |
+          if [ -n "$LOG" ]; then
+            jq -r '.[] | select(.type == "result") | "Claude: \(.total_cost_usd * 100 | round / 100) USD, \(.num_turns) turns, \(.duration_ms / 60000 | round) minutes, \(.subtype)"' "$LOG" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+          mkdir -p result
+          printf '%s' "$REPORT" > result/report.json
+          jq -e .result result/report.json
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && steps.pack.outcome != 'skipped'
+        with:
+          name: result
+          path: result
+          retention-days: 14
+
+  # The app's token is only here.
+  publish:
+    needs: work
+    if: needs.work.outputs.action == 'triage'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Build the factory command
+        run: go build -o factory ./cmd/factory
+
+      - name: Find the repository
+        id: repository
+        run: |
+          repository=$(yq .repository "providers/$PROVIDER/profile.yaml")
+          echo "owner=${repository%/*}" >> "$GITHUB_OUTPUT"
+          echo "name=${repository#*/}" >> "$GITHUB_OUTPUT"
+
+      - name: Get a token of the app
+        id: token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.FACTORY_APP_CLIENT_ID }}
+          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+          owner: ${{ steps.repository.outputs.owner }}
+          repositories: ${{ steps.repository.outputs.name }}
+          permission-contents: read
+          permission-issues: write
+          permission-pull-requests: read
+
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: result
+          path: result
+
+      - name: Publish the triage
+        env:
+          GITHUB_TOKEN: ${{ steps.token.outputs.token }}
+          DIGEST: ${{ needs.work.outputs.digest }}
+          DRY_RUN: ${{ inputs.dry-run && '--dry-run' || '' }}
+        run: |
+          ./factory issue comment "$PROVIDER" "$ISSUE" --report result/report.json --digest "$DIGEST" ${DRY_RUN:+"$DRY_RUN"} | tee -a "$GITHUB_STEP_SUMMARY"

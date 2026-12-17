@@ -68,22 +68,29 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
-      # GitHub creates a missing environment without a timer, and the polls would
-      # follow each other without a pause.
-      - name: Check that the timer works
+      - name: Start the next poll
         run: |
-          created=$(gh api "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID" --jq '.created_at | fromdateiso8601')
+          # One failed request would break the chain until the schedule starts a poll.
+          try() {
+            for pause in 10 30 60; do
+              "$@" && return
+              sleep "$pause"
+            done
+            "$@"
+          }
+
+          # GitHub creates a missing environment without a timer, and the polls would
+          # follow each other without a pause.
+          created=$(try gh api "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID" --jq '.created_at | fromdateiso8601')
           if (( $(date +%s) - created < 300 )); then
             echo "::error::The environment poll-interval has no wait timer. See the README."
             exit 1
           fi
 
-      - name: Start the next poll
-        run: |
-          latest=$(gh run list --workflow poll.yml --limit 50 --json databaseId,displayTitle \
+          latest=$(try gh run list --workflow poll.yml --limit 50 --json databaseId,displayTitle \
             --jq '[.[] | select(.displayTitle == "Poll") | .databaseId] | max')
           if [[ "$latest" != "$GITHUB_RUN_ID" ]]; then
             echo "Run $latest is newer and starts the next poll." | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          gh workflow run poll.yml
+          try gh workflow run poll.yml --ref "$GITHUB_REF_NAME"

@@ -41,11 +41,11 @@ You are done when all of these hold:
 # Style
 
 - Commit messages: `<type>(<scope>): <subject>`, imperative, at most 50 characters in the subject, no period. Add a body of at most five lines when the reason isn't obvious. No issue or pull request numbers, no attribution lines.
-- Plain English, short sentences, contractions, no em dashes, no bold labels, no first person. Comments only where the code can't explain itself.
+- Plain English, short sentences, contractions, no em dashes, no bold labels, no first person: "the examples are converted" and not "I converted the examples". Comments only where the code can't explain itself.
 
 # Your report
 
-Return it as the structured output. The values are Markdown for the pull request, so write for a reviewer who hasn't seen your work.
+Return it as the structured output. The values are Markdown for the pull request, so write for a reviewer who hasn't seen your work. They go below headings of the third level, so start yours at the fourth (`####`).
 
 - `summary`: three or four sentences. What the bump changes in the provider, and what a reviewer should look at.
 - `upgrade`: what users have to change in their manifests, kind by kind, with the old and the new form of a field. Say what happens to objects that exist in a cluster. Leave it out if nothing breaks. A complete list of breaking fields is added below your text, so describe patterns and don't repeat the list.

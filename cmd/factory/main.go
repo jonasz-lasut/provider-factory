@@ -19,6 +19,7 @@ import (
 	"github.com/jonasz-lasut/provider-factory/internal/forge"
 	"github.com/jonasz-lasut/provider-factory/internal/git"
 	"github.com/jonasz-lasut/provider-factory/internal/impact"
+	"github.com/jonasz-lasut/provider-factory/internal/issue"
 	"github.com/jonasz-lasut/provider-factory/internal/nightly"
 	"github.com/jonasz-lasut/provider-factory/internal/profile"
 	"github.com/jonasz-lasut/provider-factory/internal/registry"
@@ -36,6 +37,9 @@ type cli struct {
 	Bump struct {
 		Next nextCmd `cmd:"" help:"Show which version of the Terraform provider comes next. Changes nothing."`
 	} `cmd:"" help:"Update the Terraform provider."`
+	Issue struct {
+		Next issueCmd `cmd:"" help:"Show what the factory does with an issue, and why. Changes nothing."`
+	} `cmd:"" help:"Triage and solve issues."`
 	Examples struct {
 		Select selectCmd `cmd:"" help:"Show which examples test the changes between two commits, and what they can't test."`
 	} `cmd:"" help:"Test changes end to end."`
@@ -274,6 +278,35 @@ func (cmd diffCmd) Run(ctx context.Context, c *cli) error {
 		return err
 	}
 	return cmd.print(i, func() { printImpact(i) })
+}
+
+type issueCmd struct {
+	Provider string `arg:"" help:"Name of the provider's directory in the profiles directory."`
+	Number   int    `arg:"" help:"Number of the issue."`
+	App      string `env:"FACTORY_APP_SLUG" required:"" help:"Slug of the GitHub App that the factory comments as." placeholder:"SLUG"`
+	Token    string `env:"GITHUB_TOKEN,GH_TOKEN" help:"GitHub token. A public repository needs none." placeholder:"TOKEN"`
+	JSON     bool   `help:"Print JSON."`
+}
+
+func (cmd issueCmd) Run(ctx context.Context, c *cli) error {
+	p, err := profile.Load(c.Profiles, cmd.Provider)
+	if err != nil {
+		return err
+	}
+	github, err := forge.New(p.Owner(), p.Name(), cmd.Token)
+	if err != nil {
+		return err
+	}
+	maintainers, err := github.Maintainers(ctx, p.Branch)
+	if err != nil {
+		return err
+	}
+	i, err := github.Issue(ctx, cmd.Number)
+	if err != nil {
+		return err
+	}
+	d := issue.Decide(i, maintainers, cmd.App+"[bot]")
+	return target{JSON: cmd.JSON}.print(d, func() { fmt.Printf("%s: %s\n", d.Action, d.Reason) })
 }
 
 type selectCmd struct {

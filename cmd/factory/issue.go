@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/jonasz-lasut/provider-factory/internal/forge"
+	"github.com/jonasz-lasut/provider-factory/internal/git"
 	"github.com/jonasz-lasut/provider-factory/internal/impact"
 	"github.com/jonasz-lasut/provider-factory/internal/issue"
 	"github.com/jonasz-lasut/provider-factory/internal/notes"
@@ -75,6 +76,10 @@ func (cmd issuePromptCmd) Run(ctx context.Context, c *cli) error {
 	if err != nil {
 		return err
 	}
+	commit, err := git.Open(cmd.Checkout).Commit(ctx, "HEAD")
+	if err != nil {
+		return err
+	}
 	makefile, err := os.ReadFile(filepath.Join(cmd.Checkout, "Makefile"))
 	if err != nil {
 		return err
@@ -85,7 +90,7 @@ func (cmd issuePromptCmd) Run(ctx context.Context, c *cli) error {
 	}
 	upstream := s.profile.TerraformProvider
 	text, err := render.Text(string(template), map[string]any{
-		"Provider": cmd.Provider, "Branch": s.profile.Branch, "Work": cmd.Work, "Upstream": upstream.Repository,
+		"Provider": cmd.Provider, "Repository": s.profile.Repository, "Commit": commit, "Branch": s.profile.Branch, "Work": cmd.Work, "Upstream": upstream.Repository,
 		"Pinned": "v" + impact.Variable(string(makefile), upstream.VersionVariable), "Notes": notes.Text(all),
 	})
 	if err != nil {

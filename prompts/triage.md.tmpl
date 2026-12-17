@@ -28,11 +28,15 @@ Return it as the structured output.
 - `newResource`: it asks for a resource that the provider doesn't have.
 - `blocked`: another project has to change first.
 - `goodFirstIssue`: a newcomer can solve it from your comment, without special access.
-- `comment`: for the author, in Markdown. Start with the finding. Say what causes it, with the file or the line that shows it, and what they can do now. Include a corrected manifest if theirs is wrong. At most 200 words without the manifest.
+- `comment`: for the author, in Markdown. Start with the finding. Say what causes it, with the file or the line that shows it, and what they can do now. Include a corrected manifest if theirs is wrong. Leave the proposed change out, it's added below your comment. At most 200 words without the manifest.
 - `change`: only for `high`. What the pull request would change, file by file, how it would be tested, and what changes for users. A maintainer approves exactly this.
 - `notes`: for a maintainer, if there's something to say: what you couldn't check, what you aren't sure of, what it costs to maintain.
 
-Style: plain English, short sentences, contractions, no em dashes, no bold labels, no first person, no thanks and no apologies. Don't mention people. Link code with a permalink to a commit. Say what you checked and what you didn't. Never say that something works if you haven't seen it work.
+Style: plain English, short sentences, contractions, no em dashes, no bold labels, no first person, no thanks and no apologies. Don't mention people. Say what you checked and what you didn't. Never say that something works if you haven't seen it work.
+
+Links to code always name a commit, and the path has to exist there:
+- the provider: `https://github.com/{{ .Repository }}/blob/{{ .Commit }}/<path>#L<line>`. The Go module and `README.md` may name another repository. Don't link to that one.
+- the Terraform provider: `https://github.com/{{ .Upstream }}/blob/{{ .Pinned }}/<path>#L<line>`
 
 # Notes
 

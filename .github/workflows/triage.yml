@@ -201,4 +201,7 @@ jobs:
           DIGEST: ${{ needs.work.outputs.digest }}
           DRY_RUN: ${{ inputs.dry-run && '--dry-run' || '' }}
         run: |
+          # Nothing in the text can be a command for the runner.
+          stop=$(openssl rand -hex 16)
+          echo "::stop-commands::$stop"
           ./factory issue comment "$PROVIDER" "$ISSUE" --report result/report.json --digest "$DIGEST" ${DRY_RUN:+"$DRY_RUN"} | tee -a "$GITHUB_STEP_SUMMARY"

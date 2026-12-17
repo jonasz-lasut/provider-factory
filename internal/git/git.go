@@ -93,6 +93,12 @@ func (r *Repo) Show(ctx context.Context, commit, path string) (string, error) {
 	return r.run(ctx, "show", commit+":"+path)
 }
 
+// Added returns the commit between base and head that added a file.
+func (r *Repo) Added(ctx context.Context, base, head, path string) (string, error) {
+	out, err := r.run(ctx, "log", "--diff-filter=A", "--max-count=1", "--format=%H", base+".."+head, "--", path)
+	return strings.TrimSpace(out), err
+}
+
 // IsAncestor reports whether a is an ancestor of b, or the same commit.
 func (r *Repo) IsAncestor(ctx context.Context, a, b string) (bool, error) {
 	_, err := r.run(ctx, "merge-base", "--is-ancestor", a, b)

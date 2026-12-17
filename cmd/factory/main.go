@@ -24,11 +24,13 @@ import (
 )
 
 type cli struct {
-	Profiles string `default:"providers" help:"Directory with one profile per provider."`
+	Profiles  string `default:"providers" help:"Directory with one profile per provider."`
+	Templates string `default:"templates" help:"Directory with the shared templates."`
 
 	Release struct {
-		Plan planCmd `cmd:"" help:"Show which release the changes on the main branch need. Changes nothing."`
-		Cut  cutCmd  `cmd:"" help:"Tag, release and publish what the plan shows."`
+		Plan  planCmd  `cmd:"" help:"Show which release the changes on the main branch need. Changes nothing."`
+		Notes notesCmd `cmd:"" help:"Print the release notes of what the plan shows. Changes nothing."`
+		Cut   cutCmd   `cmd:"" help:"Tag, release and publish what the plan shows."`
 	} `cmd:"" help:"Release a provider."`
 	Bump struct {
 		Next nextCmd `cmd:"" help:"Show which version of the Terraform provider comes next. Changes nothing."`
@@ -122,8 +124,58 @@ func printImpact(i impact.Impact) {
 	}
 }
 
+type writer struct {
+	Written string `help:"JSON file with the parts of the notes that can't be computed: summary, upgradeNotes, features, bugFixes, knownLimitations." type:"existingfile" placeholder:"FILE"`
+}
+
+func (w writer) new(c *cli, provider string, p profile.Profile, github *forge.GitHub) (release.Writer, error) {
+	out := release.Writer{Repository: p.URL(), Package: p.Package}
+	if github != nil {
+		out.PullRequests = github
+	}
+	var err error
+	if out.Template, err = release.LoadTemplate(c.Templates, c.Profiles, provider); err != nil {
+		return out, err
+	}
+	out.Written, err = release.LoadWritten(w.Written)
+	return out, err
+}
+
+type notesCmd struct {
+	releaseTarget
+	writer
+	Token string `env:"GITHUB_TOKEN,GH_TOKEN" help:"GitHub token with write access to contents. Without it, the notes list no pull requests." placeholder:"TOKEN"`
+}
+
+func (cmd notesCmd) Run(ctx context.Context, c *cli) error {
+	p, plan, err := cmd.plan(ctx, c)
+	if err != nil {
+		return err
+	}
+	if plan.Action != release.Cut {
+		return fmt.Errorf("there is no release to write notes for: %s", plan.Reason)
+	}
+	var github *forge.GitHub
+	if cmd.Token != "" {
+		if github, err = forge.New(p.Owner(), p.Name(), cmd.Token); err != nil {
+			return err
+		}
+	}
+	w, err := cmd.new(c, cmd.Provider, p, github)
+	if err != nil {
+		return err
+	}
+	notes, err := w.Write(ctx, plan)
+	if err != nil {
+		return err
+	}
+	fmt.Print(notes)
+	return nil
+}
+
 type cutCmd struct {
 	releaseTarget
+	writer
 	Token   string        `env:"GITHUB_TOKEN,GH_TOKEN" required:"" help:"GitHub token with write access to contents and actions." placeholder:"TOKEN"`
 	Timeout time.Duration `default:"45m" help:"How long to wait for the publish workflow."`
 }
@@ -143,8 +195,12 @@ func (cmd cutCmd) Run(ctx context.Context, c *cli) error {
 	if err != nil {
 		return err
 	}
+	notes, err := cmd.new(c, cmd.Provider, p, github)
+	if err != nil {
+		return err
+	}
 	cutter := release.Cutter{
-		Forge: github, Registry: registry.Registry{}, Package: p.Package, Repository: p.URL(),
+		Forge: github, Registry: registry.Registry{}, Package: p.Package, Notes: notes,
 		CIWorkflow: p.CIWorkflow, PublishWorkflow: p.PublishWorkflow,
 		Log:      func(format string, args ...any) { fmt.Fprintf(os.Stderr, format+"\n", args...) },
 		Interval: 20 * time.Second, Timeout: cmd.Timeout,

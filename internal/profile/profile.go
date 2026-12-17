@@ -24,6 +24,7 @@ type Profile struct {
 // TerraformProvider says where the upstream provider lives and how the
 // repository pins it. CommitVariable is empty if only the version is pinned.
 type TerraformProvider struct {
+	Name            string `json:"name"`
 	Repository      string `json:"repository"`
 	Module          string `json:"module"`
 	VersionVariable string `json:"versionVariable"`
@@ -54,6 +55,7 @@ func (p Profile) validate() error {
 		"package":                           p.Package,
 		"ciWorkflow":                        p.CIWorkflow,
 		"publishWorkflow":                   p.PublishWorkflow,
+		"terraformProvider.name":            p.TerraformProvider.Name,
 		"terraformProvider.repository":      p.TerraformProvider.Repository,
 		"terraformProvider.module":          p.TerraformProvider.Module,
 		"terraformProvider.versionVariable": p.TerraformProvider.VersionVariable,

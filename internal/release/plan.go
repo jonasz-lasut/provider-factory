@@ -49,14 +49,6 @@ type Plan struct {
 	Notes    Scope         `json:"notes"`
 }
 
-// Scope is what the release notes cover. Nightlies and the minor release that
-// follows them cover everything since the last minor release, so each nightly
-// repeats the notes of the earlier ones.
-type Scope struct {
-	Since  string        `json:"since,omitempty"`
-	Impact impact.Impact `json:"impact"`
-}
-
 // Published reports whether the package of a version exists.
 type Published func(ctx context.Context, version string) (bool, error)
 
@@ -87,10 +79,6 @@ func NewPlan(ctx context.Context, repo *git.Repo, p profile.Profile, published P
 }
 
 func (s state) scope(ctx context.Context, plan Plan) (Plan, error) {
-	plan.Notes = Scope{Since: plan.Previous, Impact: plan.Impact}
-	if plan.Channel == Patch {
-		return plan, nil
-	}
 	cutting, _ := version.Parse(plan.Version)
 	var earlier version.History
 	for _, v := range s.history {
@@ -98,13 +86,24 @@ func (s state) scope(ctx context.Context, plan Plan) (Plan, error) {
 			earlier = append(earlier, v)
 		}
 	}
-	minor, ok := earlier.LatestMinor()
+	since, ok := earlier.LatestMinor()
+	if plan.Channel == Patch {
+		since, ok = earlier.LatestStable()
+	}
 	if !ok {
-		plan.Notes = Scope{}
 		return plan, nil
 	}
-	all, err := s.assess(ctx, minor, plan.Commit)
-	plan.Notes = Scope{Since: minor.String(), Impact: all}
+
+	var err error
+	base := s.tags[since]
+	plan.Notes.Since = since.String()
+	if plan.Notes.Impact, err = impact.Assess(ctx, s.repo, s.profile, base, plan.Commit); err != nil {
+		return Plan{}, err
+	}
+	if plan.Notes.Resources, err = newResources(ctx, s.repo, base, plan.Commit); err != nil {
+		return Plan{}, err
+	}
+	plan.Notes.Dependencies, err = dependencies(ctx, s.repo, s.profile, plan.Notes.Impact.TerraformProvider, base, plan.Commit)
 	return plan, err
 }
 

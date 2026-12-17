@@ -135,9 +135,31 @@ func (g *GitHub) HasRelease(ctx context.Context, tag string) (bool, error) {
 	return true, nil
 }
 
+// PullRequest is a pull request of the repository.
+type PullRequest struct {
+	Number int
+	URL    string
+}
+
+// PullRequestOf returns the merged pull request that a commit came with. It's
+// empty for a commit that was pushed directly.
+func (g *GitHub) PullRequestOf(ctx context.Context, commit string) (PullRequest, error) {
+	prs, _, err := g.client.PullRequests.ListPullRequestsWithCommit(ctx, g.owner, g.name, commit, nil)
+	if err != nil {
+		return PullRequest{}, fmt.Errorf("cannot find the pull request of %s: %w", commit, err)
+	}
+	for _, pr := range prs {
+		if pr.MergedAt != nil {
+			return PullRequest{Number: pr.GetNumber(), URL: pr.GetHTMLURL()}, nil
+		}
+	}
+	return PullRequest{}, nil
+}
+
 // PullRequestNotes returns GitHub's list of merged pull requests since a tag.
-func (g *GitHub) PullRequestNotes(ctx context.Context, tag, previous string) (string, error) {
-	req := github.GenerateNotesRequest{TagName: tag}
+// The new tag doesn't have to exist.
+func (g *GitHub) PullRequestNotes(ctx context.Context, tag, previous, commit string) (string, error) {
+	req := github.GenerateNotesRequest{TagName: tag, TargetCommitish: new(commit)}
 	if previous != "" {
 		req.PreviousTagName = new(previous)
 	}

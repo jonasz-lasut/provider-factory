@@ -50,7 +50,6 @@ func (f *fake) LatestRun(context.Context, string, string) (forge.Run, bool, erro
 	}
 	return forge.Run{Status: "completed", Conclusion: f.ci}, f.ci != "", nil
 }
-func (f *fake) PullRequestNotes(context.Context, string, string) (string, error) { return "", nil }
 func (f *fake) CreateRelease(_ context.Context, tag, _ string, prerelease bool) error {
 	f.wrote("release %s prerelease=%t", tag, prerelease)
 	return nil
@@ -187,7 +186,7 @@ func TestCut(t *testing.T) {
 			if tc.change != nil {
 				tc.change(f)
 			}
-			c := Cutter{Forge: f, Registry: f, CIWorkflow: "ci.yml", PublishWorkflow: "publish.yml", Package: "example.org/provider",
+			c := Cutter{Forge: f, Registry: f, CIWorkflow: "ci.yml", PublishWorkflow: "publish.yml", Package: "example.org/provider", Notes: Writer{Template: "{{ .Version }}"},
 				Log: t.Logf, Interval: time.Millisecond, Timeout: 20 * time.Millisecond}
 			err := c.Cut(t.Context(), tc.plan)
 			got := want{writes: f.writes}

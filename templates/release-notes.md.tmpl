@@ -1,0 +1,113 @@
+{{- /*
+Release notes of a provider. A provider can replace this file with its own
+providers/<name>/release-notes.md.tmpl.
+
+Everything under .Written is prose that the command can't compute. It's empty
+for nightlies, and a section without content is left out.
+*/ -}}
+# Release Notes - {{ .Version }}
+
+## Overview
+
+{{ if .Nightly -}}
+{{ .Version }} is a **nightly build** on the way to {{ .Next }} and isn't meant for production.
+{{- with .Since }} These notes cover every change since {{ . }}.{{ end }}
+{{- with .PreviousNightly }} [Changes since {{ . }} only]({{ $.CompareURL . }}).{{ end }}
+{{- else if not .Since -}}
+{{ .Version }} is the first release.
+{{- else -}}
+{{ .Version }} is a **{{ .Channel }} release** on top of {{ .Since }}.
+{{- end }}
+
+{{ .Written.Summary }}
+
+{{ if .Breaking -}}
+This release has **breaking API changes** to {{ len .Breaking }} {{ if eq (len .Breaking) 1 }}resource{{ else }}resources{{ end }}. Read the section below before you upgrade.
+{{- else if .Since -}}
+There are **no breaking API changes**.
+{{- end }}
+
+{{ if and .BothScopes (or .Breaking .Fields) -}}
+Field paths below apply to both the cluster-scoped and the namespaced (`.m.`) variant of each resource.
+{{- end }}
+
+Package: `{{ .Package }}:{{ .Version }}`
+
+{{ if .Breaking }}
+---
+
+## ⚠️ Breaking API changes
+{{ range .Breaking }}
+### `{{ .Resource }}`
+
+{{ range .Changes -}}
+- {{ with .Field }}`{{ . }}`: {{ end }}{{ .Summary }}{{ with .Where }} ({{ . }}){{ end }}
+{{ end }}{{ end }}{{ end }}
+
+{{ with .Written.UpgradeNotes }}
+---
+
+## ⚠️ Upgrade notes
+
+{{ . }}
+{{ end }}
+
+{{ if or .Resources .Fields .Written.Features }}
+---
+
+## New Features
+
+{{ .Written.Features }}
+
+{{ if .Resources }}
+### New Resources
+
+| Group | Kind(s) | Terraform resource(s) | PR |
+|---|---|---|---|
+{{ range .Resources -}}
+| `{{ .Group }}` | {{ join .Kinds ", " }} | `{{ join .Terraform "`, `" }}` | {{ with .PullRequest }}[#{{ .Number }}]({{ .URL }}){{ end }} |
+{{ end }}{{ end }}
+
+{{ if .Fields }}
+### New and Relaxed Fields
+
+| Resource | Field | In | Change |
+|---|---|---|---|
+{{ range .Fields }}{{ $resource := .Resource }}{{ range .Changes -}}
+| `{{ $resource }}` | {{ with .Field }}`{{ . }}`{{ end }} | {{ .Where }} | {{ .Summary }} |
+{{ end }}{{ end }}{{ end }}{{ end }}
+
+{{ if or .Dependencies .Security }}
+---
+
+## Dependency Updates
+
+{{ if .Dependencies }}
+| Dependency | {{ .Since }} | {{ .Version }} |
+|---|---|---|
+{{ range .Dependencies -}}
+| {{ .Name }} | {{ .From }} | {{ if .URL }}[{{ .To }}]({{ .URL }}){{ else }}{{ .To }}{{ end }} |
+{{ end }}{{ end }}
+
+{{ if .Security -}}
+Security updates: {{ range $i, $m := .Security }}{{ if $i }}, {{ end }}`{{ $m.Path }}` {{ $m.Version }}{{ end }}.
+{{- end }}
+{{ end }}
+
+{{ with .Written.BugFixes }}
+---
+
+## Bug Fixes
+
+{{ . }}
+{{ end }}
+
+{{ with .Written.KnownLimitations }}
+---
+
+## Known Limitations
+
+{{ . }}
+{{ end }}
+
+{{ .PullRequests }}

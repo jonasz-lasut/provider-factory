@@ -45,6 +45,8 @@ func TestRead(t *testing.T) {
 		"GET /repos/o/r/git/tags/t1":                                          `{"object":{"type":"commit","sha":"c3"}}`,
 		"GET /repos/o/r/releases/tags/v1":                                     `{"tag_name":"v1"}`,
 		"GET /repos/o/r/releases?per_page=100":                                `[{"tag_name":"v3","draft":true},{"tag_name":"v2-rc.1","prerelease":true},{"tag_name":"v1"}]`,
+		"GET /repos/o/r/commits/c1/pulls":                                     `[{"number":1,"html_url":"u1"},{"number":2,"html_url":"u2","merged_at":"2026-12-17T10:00:00Z"}]`,
+		"GET /repos/o/r/commits/c2/pulls":                                     `[]`,
 		"GET /repos/o/r/actions/runs/7":                                       `{"id":7,"head_sha":"c1","status":"completed","conclusion":"success","html_url":"u"}`,
 		"GET /repos/o/r/actions/workflows/ci.yml/runs?head_sha=c1&per_page=1": `{"workflow_runs":[{"id":7,"head_sha":"c1","status":"in_progress"}]}`,
 		"GET /repos/o/r/actions/workflows/ci.yml/runs?head_sha=c2&per_page=1": `{"workflow_runs":[]}`,
@@ -64,6 +66,8 @@ func TestRead(t *testing.T) {
 		"Releases":       {read: func() (any, error) { return g.Releases(ctx) }, want: []string{"v1"}},
 		"Run":            {read: func() (any, error) { return g.Run(ctx, 7) }, want: Run{ID: 7, Commit: "c1", Status: "completed", Conclusion: "success", URL: "u"}},
 		"LatestRun":      {read: func() (any, error) { r, _, err := g.LatestRun(ctx, "ci.yml", "c1"); return r, err }, want: Run{ID: 7, Commit: "c1", Status: "in_progress"}},
+		"PullRequest":    {read: func() (any, error) { return g.PullRequestOf(ctx, "c1") }, want: PullRequest{Number: 2, URL: "u2"}},
+		"PushedDirectly": {read: func() (any, error) { return g.PullRequestOf(ctx, "c2") }, want: PullRequest{}},
 		"NoRun":          {read: func() (any, error) { _, ok, err := g.LatestRun(ctx, "ci.yml", "c2"); return ok, err }, want: false},
 	}
 	for name, tc := range cases {
@@ -84,6 +88,7 @@ func TestWrite(t *testing.T) {
 		"POST /repos/o/r/git/refs":                                `{}`,
 		"PATCH /repos/o/r/git/refs/heads/release-0.1":             `{}`,
 		"POST /repos/o/r/git/tags":                                `{"sha":"t1"}`,
+		"POST /repos/o/r/releases/generate-notes":                 `{"body":"b"}`,
 		"POST /repos/o/r/releases":                                `{}`,
 		"POST /repos/o/r/actions/workflows/p.yml/dispatches":      `{"workflow_run_id":7}`,
 		"POST /repos/o/r/actions/workflows/silent.yml/dispatches": `{}`,
@@ -117,6 +122,10 @@ func TestWrite(t *testing.T) {
 				return err
 			},
 			want: want{Writes: []string{`POST /repos/o/r/actions/workflows/p.yml/dispatches {"ref":"main","inputs":{"version":"v1"},"return_run_details":true}`}},
+		},
+		"NotesOfATagThatDoesNotExistYet": {
+			write: func(g *GitHub) error { _, err := g.PullRequestNotes(t.Context(), "v2", "v1", "c1"); return err },
+			want:  want{Writes: []string{`POST /repos/o/r/releases/generate-notes {"tag_name":"v2","previous_tag_name":"v1","target_commitish":"c1"}`}},
 		},
 		"DispatchWithoutARun": {
 			write: func(g *GitHub) error { _, err := g.Dispatch(t.Context(), "silent.yml", "main", nil); return err },

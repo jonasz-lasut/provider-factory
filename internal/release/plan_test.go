@@ -13,7 +13,9 @@ import (
 	"github.com/jonasz-lasut/provider-factory/internal/profile"
 )
 
-var testProfile = profile.Profile{Branch: "main", TerraformProvider: profile.TerraformProvider{VersionVariable: "TF_VERSION"}}
+var testProfile = profile.Profile{Branch: "main", TerraformProvider: profile.TerraformProvider{
+	Name: "Terraform Example Provider", Repository: "example/terraform-provider", VersionVariable: "TF_VERSION",
+}}
 
 // The kinds of commits that the tests make.
 var (

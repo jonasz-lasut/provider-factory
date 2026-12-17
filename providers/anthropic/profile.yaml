@@ -5,6 +5,7 @@ package: ghcr.io/jonasz-lasut/provider-upjet-anthropic/provider-anthropic
 ciWorkflow: ci.yml
 publishWorkflow: publish-package.yml
 terraformProvider:
+  name: Terraform Anthropic Provider
   repository: anthropics/terraform-provider-anthropic
   module: github.com/anthropics/terraform-provider-anthropic
   versionVariable: TERRAFORM_PROVIDER_VERSION

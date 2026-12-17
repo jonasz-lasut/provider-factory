@@ -1,7 +1,7 @@
 # The fork that the factory is tested on.
 repository: jonasz-lasut/provider-upjet-anthropic
 branch: main
-package: ghcr.io/jonasz-lasut/provider-upjet-anthropic
+package: ghcr.io/jonasz-lasut/provider-upjet-anthropic/provider-anthropic
 ciWorkflow: ci.yml
 publishWorkflow: publish-package.yml
 terraformProvider:

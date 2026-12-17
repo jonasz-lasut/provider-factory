@@ -10,7 +10,9 @@ verified: 2026-12-17
 2. **Schema comparison.** List changed, removed and added paths, and new resources.
 3. **`make generate`.** Read the log. Parts of the pipeline log an error and still
    exit 0.
-4. **Configuration.** New resources, renamed resources, resources to leave out.
+4. **Configuration.** New resources, renamed resources, resources to leave out. Commit,
+   run `factory resource audit` and settle every hint: a bump adds fields to existing
+   kinds too, and those can need a reference.
 5. **Wrappers.** Run the unit tests. Tests that compare the wrapper with the real
    upstream provider catch a renamed provider argument, a new write-only attribute
    and a new optional interface.

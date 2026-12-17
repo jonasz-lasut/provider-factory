@@ -1,5 +1,5 @@
 ---
-description: Which issues the factory looks at, when it opens a pull request, and the signs that an issue needs a maintainer or more information
+description: Which issues the factory looks at, how sure it has to be of a solution, and the signs that an issue needs a maintainer or more information
 tags: [task/triage]
 verified: 2026-12-17
 ---
@@ -7,7 +7,7 @@ verified: 2026-12-17
 **Only unassigned issues.** An assignee means that somebody works on it. Leave the
 issue alone, also when it was assigned after the triage started.
 
-**High confidence** means all of these hold, and the factory opens a pull request:
+**High confidence** means all of these hold:
 - the cause is found in this repository, with evidence, not only suspected;
 - the fix is in `config/`, `examples/`, the docs or a small hand-written piece of Go;
 - the CRDs change only by additions, or not at all;
@@ -15,6 +15,12 @@ issue alone, also when it was assigned after the triage started.
 
 Typical: a missing reference, a resource that upstream has and the provider doesn't
 list, a field to skip in late initialization, a wrong example, a README error.
+
+That alone doesn't lead to a pull request: an issue from the community needs an
+approval first. See [when an issue gets a pull request](when-an-issue-gets-a-pull-request.md).
+
+A new feature can be easy to add and still not be wanted. Say in the triage what it
+adds and what it costs to maintain, so that a maintainer can decide.
 
 **Lower confidence:** no pull request. Comment with what was checked and what's still
 open, and add `needs:maintainer-intervention`. That includes breaking changes,

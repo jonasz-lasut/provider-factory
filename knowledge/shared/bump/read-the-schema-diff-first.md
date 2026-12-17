@@ -26,7 +26,7 @@ no change for them.
 
 **The schema doesn't show** defaults, replace-on-change, validators (a list limited
 to one element, "exactly one of"), or a changed API call. Read the upstream
-changelog and the diff of `resource.go` for every generated resource that the
+changelog of every release in the range, and the diff of `resource.go` for every generated resource that the
 schema comparison touches.
 
 Compare only resources in `config/generated.lst`. Report new upstream resources

@@ -52,7 +52,7 @@ func (cmd pollCmd) Run(ctx context.Context, c *cli) error {
 		return err
 	}
 	var runs []poll.Run
-	for _, workflow := range []string{poll.TriageWorkflow, poll.ChangeWorkflow} {
+	for _, workflow := range []string{poll.TriageWorkflow, poll.ChangeWorkflow, poll.BumpWorkflow} {
 		found, err := factory.Runs(ctx, workflow, now.Add(-poll.Window))
 		if err != nil {
 			return err
@@ -80,8 +80,8 @@ func (cmd pollCmd) Run(ctx context.Context, c *cli) error {
 	return errors.Join(errs...)
 }
 
-// tasks looks at the issues that changed within the window, and at all open pull
-// requests of the factory.
+// tasks looks at the issues that changed within the window, at all open pull
+// requests of the factory, and at the releases of the Terraform provider.
 func (cmd pollCmd) tasks(ctx context.Context, c *cli, provider string, now time.Time) ([]poll.Task, error) {
 	p, err := profile.Load(c.path("providers"), provider)
 	if err != nil {
@@ -131,6 +131,19 @@ func (cmd pollCmd) tasks(ctx context.Context, c *cli, provider string, now time.
 		if d.Action == review.Revise {
 			tasks = append(tasks, poll.Revise(provider, number, d.Reason))
 		}
+	}
+
+	makefile, err := github.File(ctx, p.Branch, "Makefile")
+	if err != nil {
+		return tasks, err
+	}
+	next, err := nextBump(ctx, p, makefile, cmd.Token)
+	if err != nil {
+		return tasks, err
+	}
+	fmt.Fprintf(os.Stderr, "%s Terraform provider: %s\n", provider, next)
+	if next.To != "" {
+		tasks = append(tasks, poll.Bump(provider, next.String()))
 	}
 	return tasks, nil
 }

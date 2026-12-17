@@ -52,7 +52,7 @@ type cli struct {
 		Prompt  changePromptCmd  `cmd:"" help:"Print the instructions for the worker that solves an issue or answers the comments on a pull request."`
 		Publish changePublishCmd `cmd:"" help:"Publish the work: open the pull request, or add the commits and answer the comments."`
 	} `cmd:"" help:"Solve issues and revise pull requests."`
-	Poll     pollCmd `cmd:"" help:"Look for new issues and comments, and start the workflows for them."`
+	Poll     pollCmd `cmd:"" help:"Look for new issues, comments and versions of the Terraform provider, and start the workflows for them."`
 	Resource struct {
 		Audit auditCmd `cmd:"" help:"Show what may be forgotten in the resources and fields that a change adds: references, singleton lists, secrets, examples."`
 	} `cmd:"" help:"Add resources."`

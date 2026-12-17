@@ -14,14 +14,14 @@ func (g *GitHub) Maintainers(ctx context.Context, branch string) (issue.Maintain
 	var codeowners, owners string
 	for _, path := range []string{".github/CODEOWNERS", "CODEOWNERS", "docs/CODEOWNERS"} {
 		var err error
-		if codeowners, err = g.file(ctx, branch, path); err != nil {
+		if codeowners, err = g.File(ctx, branch, path); err != nil {
 			return nil, err
 		}
 		if codeowners != "" {
 			break
 		}
 	}
-	owners, err := g.file(ctx, branch, "OWNERS.md")
+	owners, err := g.File(ctx, branch, "OWNERS.md")
 	if err != nil {
 		return nil, err
 	}
@@ -32,8 +32,8 @@ func (g *GitHub) Maintainers(ctx context.Context, branch string) (issue.Maintain
 	return m, nil
 }
 
-// file reads a file, or returns an empty string if it doesn't exist.
-func (g *GitHub) file(ctx context.Context, ref, path string) (string, error) {
+// File reads a file, or returns an empty string if it doesn't exist.
+func (g *GitHub) File(ctx context.Context, ref, path string) (string, error) {
 	file, _, _, err := g.client.Repositories.GetContents(ctx, g.owner, g.name, path, &github.RepositoryContentGetOptions{Ref: ref})
 	if notFound(err) {
 		return "", nil

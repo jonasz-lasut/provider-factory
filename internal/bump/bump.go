@@ -25,6 +25,18 @@ type Target struct {
 	Blocked string `json:"blocked,omitempty"`
 }
 
+// String says what comes next, or why nothing does.
+func (t Target) String() string {
+	switch {
+	case t.Blocked != "":
+		return t.Blocked
+	case t.To == "":
+		return t.From + " is the latest version"
+	default:
+		return t.From + " -> " + t.To
+	}
+}
+
 // BranchPrefix is what the branches of all bumps start with.
 const BranchPrefix = "factory/terraform-provider-"
 

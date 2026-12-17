@@ -34,7 +34,9 @@ on:
 permissions: {}
 
 concurrency:
-  group: change-${{ inputs.provider }}-${{ inputs.number }}
+  # Issues and pull requests share their numbers. A second run waits, and then
+  # decides again whether there's something to do.
+  group: number-${{ inputs.provider }}-${{ inputs.number }}
 
 env:
   PROVIDER: ${{ inputs.provider }}

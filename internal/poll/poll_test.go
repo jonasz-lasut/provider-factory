@@ -24,10 +24,12 @@ func TestChoose(t *testing.T) {
 		args   []Run
 		want   []string
 	}{
-		"Nothing":     {reason: "Both start.", want: []string{"", ""}},
-		"Running":     {reason: "A task doesn't start twice.", args: []Run{run(task.Title, time.Minute, false, false)}, want: []string{"it's running", ""}},
-		"FailedOnce":  {reason: "It's tried again.", args: []Run{run(task.Title, time.Hour, true, false)}, want: []string{"", ""}},
-		"FailedTwice": {reason: "It stops, also on the next days.", args: times(2, run(task.Title, 50*time.Hour, true, false)), want: []string{"it failed 2 times in a row", ""}},
+		"Nothing":             {reason: "Both start.", want: []string{"", ""}},
+		"Running":             {reason: "A task doesn't start twice.", args: []Run{run(task.Title, time.Minute, false, false)}, want: []string{"a run for it is active", ""}},
+		"OtherWorkOnTheIssue": {reason: "A pull request isn't opened while the issue is triaged, and the other way round.", args: []Run{run(Solve("p", 1, "").Title, time.Minute, false, false)}, want: []string{"a run for it is active", ""}},
+		"SimilarNumber":       {args: []Run{run(Triage("p", 11, "").Title, time.Minute, false, false), run(Triage("p2", 1, "").Title, time.Minute, false, false)}, want: []string{"", ""}},
+		"FailedOnce":          {reason: "It's tried again.", args: []Run{run(task.Title, time.Hour, true, false)}, want: []string{"", ""}},
+		"FailedTwice":         {reason: "It stops, also on the next days.", args: times(2, run(task.Title, 50*time.Hour, true, false)), want: []string{"it failed 2 times in a row", ""}},
 		"Recovered": {
 			reason: "The order of the list doesn't matter.",
 			args:   append([]Run{run(task.Title, time.Hour, true, true)}, times(2, run(task.Title, 2*time.Hour, true, false))...), want: []string{"", ""},

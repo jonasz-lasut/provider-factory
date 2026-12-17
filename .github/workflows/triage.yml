@@ -28,7 +28,9 @@ on:
 permissions: {}
 
 concurrency:
-  group: triage-${{ inputs.provider }}-${{ inputs.issue }}
+  # Issues and pull requests share their numbers. A second run waits, and then
+  # decides again whether there's something to do.
+  group: number-${{ inputs.provider }}-${{ inputs.issue }}
 
 env:
   PROVIDER: ${{ inputs.provider }}

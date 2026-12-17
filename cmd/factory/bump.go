@@ -33,8 +33,13 @@ func (cmd nextCmd) next(ctx context.Context, p profile.Profile, repo *git.Repo) 
 	if err != nil {
 		return bump.Target{}, err
 	}
+	return nextVersion(ctx, p, makefile, cmd.Token)
+}
+
+// nextVersion finds the next version of the Terraform provider.
+func nextVersion(ctx context.Context, p profile.Profile, makefile, token string) (bump.Target, error) {
 	owner, name, _ := strings.Cut(p.TerraformProvider.Repository, "/")
-	upstream, err := forge.New(owner, name, cmd.Token)
+	upstream, err := forge.New(owner, name, token)
 	if err != nil {
 		return bump.Target{}, err
 	}
@@ -50,40 +55,46 @@ func (cmd nextCmd) next(ctx context.Context, p profile.Profile, repo *git.Repo) 
 	return next, err
 }
 
+// nextBump finds the next version and checks that a bump can start now.
+func nextBump(ctx context.Context, p profile.Profile, makefile, token string) (bump.Target, error) {
+	next, err := nextVersion(ctx, p, makefile, token)
+	if err != nil || next.To == "" {
+		return next, err
+	}
+	github, err := forge.New(p.Owner(), p.Name(), token)
+	if err != nil {
+		return next, err
+	}
+	proposals, err := github.Proposals(ctx, bump.BranchPrefix)
+	if err != nil {
+		return next, err
+	}
+	if next.Blocked = bump.Blocked(next, proposals); next.Blocked != "" {
+		next.To = ""
+	}
+	return next, nil
+}
+
 func (cmd nextCmd) Run(ctx context.Context, c *cli) error {
 	p, repo, cleanup, err := cmd.open(ctx, c)
 	if err != nil {
 		return err
 	}
 	defer cleanup()
-	next, err := cmd.next(ctx, p, repo)
+	makefile, err := repo.Show(ctx, p.Branch, "Makefile")
 	if err != nil {
 		return err
 	}
-	if next.To != "" {
-		owner, name, _ := strings.Cut(p.Repository, "/")
-		github, err := forge.New(owner, name, cmd.Token)
-		if err != nil {
-			return err
-		}
-		proposals, err := github.Proposals(ctx, bump.BranchPrefix)
-		if err != nil {
-			return err
-		}
-		if next.Blocked = bump.Blocked(next, proposals); next.Blocked != "" {
-			next.To = ""
-		}
+	next, err := nextBump(ctx, p, makefile, cmd.Token)
+	if err != nil {
+		return err
 	}
 	return cmd.print(next, func() {
-		if next.Blocked != "" {
-			fmt.Printf("nothing: %s\n", next.Blocked)
-			return
-		}
 		if next.To == "" {
-			fmt.Printf("nothing: %s is the latest version\n", next.From)
+			fmt.Printf("nothing: %s\n", next)
 			return
 		}
-		fmt.Printf("%s -> %s\n  commit    %s\n  releases  %s\n  major     %t\n", next.From, next.To, next.Commit, strings.Join(next.Releases, ", "), next.Major)
+		fmt.Printf("%s\n  commit    %s\n  releases  %s\n  major     %t\n", next, next.Commit, strings.Join(next.Releases, ", "), next.Major)
 	})
 }
 

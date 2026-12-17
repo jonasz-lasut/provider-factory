@@ -3,37 +3,21 @@ package nightly
 import (
 	"cmp"
 	"context"
-	"errors"
 	"fmt"
-	"io/fs"
-	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
-	"text/template"
 
 	"golang.org/x/mod/semver"
 
 	"github.com/jonasz-lasut/provider-factory/internal/crd"
 	"github.com/jonasz-lasut/provider-factory/internal/forge"
+	"github.com/jonasz-lasut/provider-factory/internal/render"
 	"github.com/jonasz-lasut/provider-factory/internal/version"
 )
 
-const templateName = "nightly-notes.md.tmpl"
-
-// LoadTemplate returns the template of a provider, or the shared one if the
-// provider has none.
-func LoadTemplate(templates, profiles, provider string) (string, error) {
-	raw, err := os.ReadFile(filepath.Join(profiles, provider, templateName)) //nolint:gosec // as above
-	if errors.Is(err, fs.ErrNotExist) {
-		raw, err = os.ReadFile(filepath.Join(templates, templateName)) //nolint:gosec // as above
-	}
-	if err != nil {
-		return "", fmt.Errorf("cannot read template: %w", err)
-	}
-	return string(raw), nil
-}
+// TemplateName is the file with the layout of the notes.
+const TemplateName = "nightly-notes.md.tmpl"
 
 // PullRequests is what the notes need from GitHub.
 type PullRequests interface {
@@ -58,8 +42,8 @@ type Data struct {
 	PreviousNightly string
 	Package         string
 	BothScopes      bool
-	Breaking        []ResourceChanges
-	Fields          []ResourceChanges
+	Breaking        []crd.ResourceChanges
+	Fields          []crd.ResourceChanges
 	Resources       []NewResources
 	Dependencies    []Dependency
 	Security        []Module
@@ -73,22 +57,6 @@ func (d Data) CompareURL(since string) string {
 	return fmt.Sprintf("%s/compare/%s...%s", d.repository, since, d.Version)
 }
 
-// ResourceChanges are the changes of one kind, named Kind.group.
-type ResourceChanges struct {
-	Resource string
-	Changes  []FieldChange
-}
-
-// FieldChange is a change that can occur in the spec, in the status or in both.
-type FieldChange struct {
-	Field   string
-	Summary string
-	places  []string
-}
-
-// Where names the places of the change.
-func (c FieldChange) Where() string { return strings.Join(c.places, ", ") }
-
 // NewResources are the kinds that one pull request added to a group.
 type NewResources struct {
 	Group       string
@@ -99,8 +67,6 @@ type NewResources struct {
 
 // Module is a Go module at a version.
 type Module struct{ Path, Version string }
-
-var blankLines = regexp.MustCompile(`\n{3,}`)
 
 // Write renders the notes of a plan.
 func (w Writer) Write(ctx context.Context, p Plan) (string, error) {
@@ -119,7 +85,7 @@ func (w Writer) Write(ctx context.Context, p Plan) (string, error) {
 			fields = append(fields, c)
 		}
 	}
-	d.Breaking, d.Fields = group(p.Notes.Impact.Breaking()), group(fields)
+	d.Breaking, d.Fields = crd.Group(p.Notes.Impact.Breaking()), crd.Group(fields)
 
 	if w.PullRequests != nil {
 		var err error
@@ -133,15 +99,7 @@ func (w Writer) Write(ctx context.Context, p Plan) (string, error) {
 		return "", err
 	}
 
-	t, err := template.New(templateName).Funcs(template.FuncMap{"join": strings.Join}).Parse(w.Template)
-	if err != nil {
-		return "", fmt.Errorf("cannot parse template: %w", err)
-	}
-	var b strings.Builder
-	if err := t.Execute(&b, d); err != nil {
-		return "", fmt.Errorf("cannot render template: %w", err)
-	}
-	return strings.TrimSpace(blankLines.ReplaceAllString(b.String(), "\n\n")) + "\n", nil
+	return render.Text(w.Template, d)
 }
 
 // resources puts the kinds of a group that came with the same pull request into
@@ -170,45 +128,6 @@ func (w Writer) resources(ctx context.Context, added []Resource) ([]NewResources
 		rows[i].Terraform = append(rows[i].Terraform, r.Terraform)
 	}
 	return rows, nil
-}
-
-var places = []struct{ prefix, name string }{
-	{"spec.forProvider.", "spec"}, {"spec.initProvider.", "spec"}, {"status.atProvider.", "status"},
-}
-
-// group collects changes by kind. Both scopes of a kind have the same fields,
-// and a field is usually in the spec as well as in the status.
-func group(changes []crd.Change) []ResourceChanges {
-	var resources []ResourceChanges
-	for _, c := range changes {
-		short, _, _ := strings.Cut(c.Group, ".")
-		name := c.Kind + "." + short
-		i := slices.IndexFunc(resources, func(r ResourceChanges) bool { return r.Resource == name })
-		if i < 0 {
-			i = len(resources)
-			resources = append(resources, ResourceChanges{Resource: name})
-		}
-
-		f, in := FieldChange{Field: c.Path, Summary: c.Summary}, ""
-		if c.Path == "" && c.Version != "" {
-			f.Field = c.Version
-		}
-		for _, p := range places {
-			if rest, ok := strings.CutPrefix(c.Path, p.prefix); ok {
-				f.Field, in = rest, p.name
-			}
-		}
-		r := &resources[i]
-		j := slices.IndexFunc(r.Changes, func(o FieldChange) bool { return o.Field == f.Field && o.Summary == f.Summary })
-		if j < 0 {
-			j = len(r.Changes)
-			r.Changes = append(r.Changes, f)
-		}
-		if in != "" && !slices.Contains(r.Changes[j].places, in) {
-			r.Changes[j].places = append(r.Changes[j].places, in)
-		}
-	}
-	return resources
 }
 
 // securityTitle is how Renovate names a pull request that closes a finding.

@@ -5,17 +5,17 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
 
 	"github.com/alecthomas/kong"
 
-	"github.com/jonasz-lasut/provider-factory/internal/bump"
+	"github.com/jonasz-lasut/provider-factory/internal/audit"
 	"github.com/jonasz-lasut/provider-factory/internal/examples"
 	"github.com/jonasz-lasut/provider-factory/internal/forge"
 	"github.com/jonasz-lasut/provider-factory/internal/git"
@@ -24,11 +24,11 @@ import (
 	"github.com/jonasz-lasut/provider-factory/internal/nightly"
 	"github.com/jonasz-lasut/provider-factory/internal/profile"
 	"github.com/jonasz-lasut/provider-factory/internal/registry"
+	"github.com/jonasz-lasut/provider-factory/internal/render"
 )
 
 type cli struct {
-	Profiles  string `default:"providers" help:"Directory with one profile per provider."`
-	Templates string `default:"templates" help:"Directory with the shared templates."`
+	Home string `default:"." env:"FACTORY_HOME" help:"Directory of the factory, with its profiles, notes and templates." type:"existingdir"`
 
 	Nightly struct {
 		Plan  planCmd  `cmd:"" help:"Show whether the main branch needs a nightly. Changes nothing."`
@@ -36,17 +36,26 @@ type cli struct {
 		Cut   cutCmd   `cmd:"" help:"Tag, release and publish the next nightly."`
 	} `cmd:"" help:"Release nightly builds."`
 	Bump struct {
-		Next nextCmd `cmd:"" help:"Show which version of the Terraform provider comes next. Changes nothing."`
-		Pin  pinCmd  `cmd:"" help:"Write the next version to the Makefile and go.mod of a checkout."`
+		Next   nextCmd   `cmd:"" help:"Show which version of the Terraform provider comes next. Changes nothing."`
+		Pin    pinCmd    `cmd:"" help:"Write the next version to the Makefile and go.mod of a checkout."`
+		Schema schemaCmd `cmd:"" help:"Show how the schema of the Terraform provider in a checkout differs from the main branch."`
+		Prompt promptCmd `cmd:"" help:"Print the instructions for the worker that finishes a bump."`
+		Check  checkCmd  `cmd:"" help:"Show what's wrong with the commits of a checkout. Changes nothing."`
+		Open   openCmd   `cmd:"" help:"Push a finished branch, open its pull request and start the tests."`
 	} `cmd:"" help:"Update the Terraform provider."`
 	Issue struct {
 		Next issueCmd `cmd:"" help:"Show what the factory does with an issue, and why. Changes nothing."`
 	} `cmd:"" help:"Triage and solve issues."`
+	Resource struct {
+		Audit auditCmd `cmd:"" help:"Show what may be forgotten in the resources and fields that a change adds: references, singleton lists, secrets, examples."`
+	} `cmd:"" help:"Add resources."`
 	Examples struct {
 		Select selectCmd `cmd:"" help:"Show which examples test the changes between two commits, and what they can't test."`
 	} `cmd:"" help:"Test changes end to end."`
 	Diff diffCmd `cmd:"" help:"Show what changed for users between two commits of a provider."`
 }
+
+func (c cli) path(name string) string { return filepath.Join(c.Home, name) }
 
 type target struct {
 	Provider string `arg:"" help:"Name of the provider's directory in the profiles directory."`
@@ -55,7 +64,7 @@ type target struct {
 }
 
 func (t target) open(ctx context.Context, c *cli) (profile.Profile, *git.Repo, func(), error) {
-	p, err := profile.Load(c.Profiles, t.Provider)
+	p, err := profile.Load(c.path("providers"), t.Provider)
 	if err != nil {
 		return p, nil, nil, err
 	}
@@ -135,7 +144,7 @@ func notesWriter(c *cli, provider string, p profile.Profile, github *forge.GitHu
 		w.PullRequests = github
 	}
 	var err error
-	w.Template, err = nightly.LoadTemplate(c.Templates, c.Profiles, provider)
+	w.Template, err = render.Load(nightly.TemplateName, c.path("templates"), c.path("providers"), provider)
 	return w, err
 }
 
@@ -207,76 +216,6 @@ func (cmd cutCmd) Run(ctx context.Context, c *cli) error {
 	return cmd.print(plan, func() {})
 }
 
-type nextCmd struct {
-	target
-	Token string `env:"GITHUB_TOKEN,GH_TOKEN" help:"GitHub token, only to raise the rate limit." placeholder:"TOKEN"`
-}
-
-func (cmd nextCmd) next(ctx context.Context, p profile.Profile, repo *git.Repo) (bump.Target, error) {
-	makefile, err := repo.Show(ctx, p.Branch, "Makefile")
-	if err != nil {
-		return bump.Target{}, err
-	}
-	owner, name, _ := strings.Cut(p.TerraformProvider.Repository, "/")
-	upstream, err := forge.New(owner, name, cmd.Token)
-	if err != nil {
-		return bump.Target{}, err
-	}
-	releases, err := upstream.Releases(ctx)
-	if err != nil {
-		return bump.Target{}, err
-	}
-	next, err := bump.Next(impact.Variable(makefile, p.TerraformProvider.VersionVariable), releases)
-	if err != nil || next.To == "" {
-		return next, err
-	}
-	next.Commit, err = upstream.Tag(ctx, next.Releases[len(next.Releases)-1])
-	return next, err
-}
-
-func (cmd nextCmd) Run(ctx context.Context, c *cli) error {
-	p, repo, cleanup, err := cmd.open(ctx, c)
-	if err != nil {
-		return err
-	}
-	defer cleanup()
-	next, err := cmd.next(ctx, p, repo)
-	if err != nil {
-		return err
-	}
-	return cmd.print(next, func() {
-		if next.To == "" {
-			fmt.Printf("nothing: %s is the latest version\n", next.From)
-			return
-		}
-		fmt.Printf("%s -> %s\n  commit    %s\n  releases  %s\n  major     %t\n", next.From, next.To, next.Commit, strings.Join(next.Releases, ", "), next.Major)
-	})
-}
-
-type pinCmd struct{ nextCmd }
-
-func (cmd pinCmd) Run(ctx context.Context, c *cli) error {
-	if cmd.Checkout == "" {
-		return errors.New("--checkout is required: the files are written there")
-	}
-	p, repo, cleanup, err := cmd.open(ctx, c)
-	if err != nil {
-		return err
-	}
-	defer cleanup()
-	next, err := cmd.next(ctx, p, repo)
-	if err != nil {
-		return err
-	}
-	if next.To == "" {
-		return fmt.Errorf("%s is the latest version", next.From)
-	}
-	if err := bump.Pin(cmd.Checkout, p.TerraformProvider, next); err != nil {
-		return err
-	}
-	return cmd.print(next, func() { fmt.Printf("pinned %s at %s\n", next.To, next.Commit) })
-}
-
 type commits struct {
 	target
 	Base string `arg:"" help:"Commit, branch or tag to compare with."`
@@ -310,6 +249,35 @@ func (cmd diffCmd) Run(ctx context.Context, c *cli) error {
 	return cmd.print(i, func() { printImpact(i) })
 }
 
+type auditCmd struct {
+	commits
+	All bool `help:"Audit every field of every kind, not only the new ones."`
+}
+
+func (cmd auditCmd) Run(ctx context.Context, c *cli) error {
+	_, repo, cleanup, err := cmd.open(ctx, c)
+	if err != nil {
+		return err
+	}
+	defer cleanup()
+	base, head, err := cmd.resolve(ctx, repo)
+	if err != nil {
+		return err
+	}
+	if cmd.All {
+		base = ""
+	}
+	findings, err := audit.Run(ctx, repo, base, head)
+	if err != nil {
+		return err
+	}
+	return cmd.print(findings, func() {
+		for _, f := range findings {
+			fmt.Printf("%s: %s\n", strings.TrimSpace(f.Resource+" "+f.Field), f.Problem)
+		}
+	})
+}
+
 type issueCmd struct {
 	Provider string `arg:"" help:"Name of the provider's directory in the profiles directory."`
 	Number   int    `arg:"" help:"Number of the issue."`
@@ -319,7 +287,7 @@ type issueCmd struct {
 }
 
 func (cmd issueCmd) Run(ctx context.Context, c *cli) error {
-	p, err := profile.Load(c.Profiles, cmd.Provider)
+	p, err := profile.Load(c.path("providers"), cmd.Provider)
 	if err != nil {
 		return err
 	}

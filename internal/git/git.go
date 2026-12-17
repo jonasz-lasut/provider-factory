@@ -4,7 +4,9 @@ package git
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"fmt"
+	"os"
 	"os/exec"
 	"strings"
 )
@@ -99,4 +101,50 @@ func (r *Repo) Files(ctx context.Context, commit, dir string) ([]string, error) 
 func (r *Repo) Added(ctx context.Context, base, head, path string) (string, error) {
 	out, err := r.run(ctx, "log", "--diff-filter=A", "--max-count=1", "--format=%H", base+".."+head, "--", path)
 	return strings.TrimSpace(out), err
+}
+
+// Commit is the metadata of a commit.
+type Commit struct {
+	ID        string
+	Parents   int
+	Author    string
+	Committer string
+	Message   string
+}
+
+// Log lists the commits of head that base doesn't have, oldest first. Author
+// and committer are e-mail addresses.
+func (r *Repo) Log(ctx context.Context, base, head string) ([]Commit, error) {
+	out, err := r.run(ctx, "log", "--reverse", "--format=%H%x1f%P%x1f%ae%x1f%ce%x1f%B%x00", base+".."+head)
+	if err != nil {
+		return nil, err
+	}
+	var commits []Commit
+	for entry := range strings.SplitSeq(out, "\x00") {
+		f := strings.Split(strings.TrimSpace(entry), "\x1f")
+		if len(f) != 5 {
+			continue
+		}
+		commits = append(commits, Commit{ID: f[0], Parents: len(strings.Fields(f[1])), Author: f[2], Committer: f[3], Message: strings.TrimSpace(f[4])})
+	}
+	return commits, nil
+}
+
+// MergeBase returns the newest common commit.
+func (r *Repo) MergeBase(ctx context.Context, a, b string) (string, error) {
+	out, err := r.run(ctx, "merge-base", a, b)
+	return strings.TrimSpace(out), err
+}
+
+// Push creates a branch in a repository on GitHub. It never overwrites one. The
+// token is passed through the environment, so it isn't in the process list.
+func (r *Repo) Push(ctx context.Context, url, token, commit, branch string) error {
+	cmd := exec.CommandContext(ctx, "git", "-C", r.dir, "push", "--quiet", url, commit+":refs/heads/"+branch) //nolint:gosec // no shell
+	basic := base64.StdEncoding.EncodeToString([]byte("x-access-token:" + token))
+	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_CONFIG_COUNT=1",
+		"GIT_CONFIG_KEY_0=http."+url+".extraheader", "GIT_CONFIG_VALUE_0=Authorization: Basic "+basic)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("cannot push %s: %w: %s", branch, err, strings.TrimSpace(string(out)))
+	}
+	return nil
 }

@@ -11,6 +11,7 @@ import (
 
 	"github.com/jonasz-lasut/provider-factory/internal/forge"
 	"github.com/jonasz-lasut/provider-factory/internal/git/gittest"
+	"github.com/jonasz-lasut/provider-factory/internal/render"
 )
 
 const widget = `
@@ -68,7 +69,7 @@ func minor(t *testing.T) *gittest.Repo {
 }
 
 func TestWrite(t *testing.T) {
-	shared, err := LoadTemplate("../../templates", "../../providers", "none")
+	shared, err := render.Load(TemplateName, "../../templates", "../../providers", "none")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,34 +99,5 @@ func TestWrite(t *testing.T) {
 	}
 	if diff := cmp.Diff(string(want), got); diff != "" {
 		t.Errorf("run with UPDATE_GOLDEN=1 to accept: -want, +got:\n%s", diff)
-	}
-}
-
-func TestLoadTemplate(t *testing.T) {
-	dir := t.TempDir()
-	for path, content := range map[string]string{"templates": "shared", "providers/own": "own", "providers/other": ""} {
-		if err := os.MkdirAll(filepath.Join(dir, path), 0o750); err != nil {
-			t.Fatal(err)
-		}
-		if content != "" {
-			if err := os.WriteFile(filepath.Join(dir, path, templateName), []byte(content), 0o600); err != nil {
-				t.Fatal(err)
-			}
-		}
-	}
-	cases := map[string]struct{ args, want string }{
-		"Override": {args: "own", want: "own"},
-		"Shared":   {args: "other", want: "shared"},
-	}
-	for name, tc := range cases {
-		t.Run(name, func(t *testing.T) {
-			got, err := LoadTemplate(filepath.Join(dir, "templates"), filepath.Join(dir, "providers"), tc.args)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if diff := cmp.Diff(tc.want, got); diff != "" {
-				t.Errorf("-want, +got:\n%s", diff)
-			}
-		})
 	}
 }

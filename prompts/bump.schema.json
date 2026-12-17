@@ -1,0 +1,12 @@
+{
+  "type": "object",
+  "properties": {
+    "summary": {"type": "string"},
+    "upgrade": {"type": "string"},
+    "tested": {"type": "string"},
+    "open": {"type": "array", "items": {"type": "string"}},
+    "resources": {"type": "array", "items": {"type": "string"}}
+  },
+  "required": ["summary", "tested"],
+  "additionalProperties": false
+}

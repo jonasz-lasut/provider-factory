@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/google/go-github/v93/github"
 )
@@ -137,6 +138,59 @@ func (g *GitHub) PullRequestOf(ctx context.Context, commit string) (PullRequest,
 		}
 	}
 	return PullRequest{}, nil
+}
+
+// Proposal is a pull request of the factory.
+type Proposal struct {
+	PullRequest
+	Branch string
+	Open   bool
+	Merged bool
+}
+
+// Proposals lists the pull requests from branches of the repository itself with
+// a prefix, newest first.
+func (g *GitHub) Proposals(ctx context.Context, prefix string) ([]Proposal, error) {
+	var found []Proposal
+	opts := &github.PullRequestListOptions{State: "all", ListOptions: github.ListOptions{PerPage: 100}}
+	for pr, err := range g.client.PullRequests.ListIter(ctx, g.owner, g.name, opts) {
+		if err != nil {
+			return nil, fmt.Errorf("cannot list pull requests: %w", err)
+		}
+		head := pr.GetHead()
+		if strings.HasPrefix(head.GetRef(), prefix) && head.GetUser().GetLogin() == g.owner {
+			found = append(found, Proposal{
+				PullRequest: PullRequest{Number: pr.GetNumber(), URL: pr.GetHTMLURL()},
+				Branch:      head.GetRef(), Open: pr.GetState() == "open", Merged: pr.MergedAt != nil,
+			})
+		}
+	}
+	return found, nil
+}
+
+// CreatePullRequest opens a pull request.
+func (g *GitHub) CreatePullRequest(ctx context.Context, branch, base, title, body string) (PullRequest, error) {
+	pr, _, err := g.client.PullRequests.Create(ctx, g.owner, g.name, github.CreatePullRequest{Title: new(title), Head: branch, Base: base, Body: new(body)})
+	if err != nil {
+		return PullRequest{}, fmt.Errorf("cannot open a pull request for %s: %w", branch, err)
+	}
+	return PullRequest{Number: pr.GetNumber(), URL: pr.GetHTMLURL()}, nil
+}
+
+// AddLabels adds labels to an issue or a pull request.
+func (g *GitHub) AddLabels(ctx context.Context, number int, labels ...string) error {
+	if _, _, err := g.client.Issues.AddLabelsToIssue(ctx, g.owner, g.name, number, labels); err != nil {
+		return fmt.Errorf("cannot label %d: %w", number, err)
+	}
+	return nil
+}
+
+// Comment writes a comment on an issue or a pull request.
+func (g *GitHub) Comment(ctx context.Context, number int, body string) error {
+	if _, _, err := g.client.Issues.CreateComment(ctx, g.owner, g.name, number, github.IssueCommentRequest{Body: body}); err != nil {
+		return fmt.Errorf("cannot comment on %d: %w", number, err)
+	}
+	return nil
 }
 
 // PullRequestNotes returns GitHub's list of merged pull requests since a tag.

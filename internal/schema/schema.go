@@ -99,6 +99,31 @@ func Compare(before, after []byte, generated []string) (Diff, error) {
 	return d, nil
 }
 
+// SingletonLists lists the blocks of each resource that hold at most one
+// element. Terraform doesn't export that for terraform-plugin-framework, where
+// it's a validator in the source.
+func SingletonLists(raw []byte) (map[string][]string, error) {
+	p, err := parse(raw)
+	if err != nil {
+		return nil, err
+	}
+	found := map[string][]string{}
+	for name, r := range p.resources {
+		var visit func(path string, b block)
+		visit = func(path string, b block) {
+			for child, c := range b.Blocks {
+				if c.Max == 1 && (c.Mode == "list" || c.Mode == "set") {
+					found[name] = append(found[name], path+child)
+				}
+				visit(path+child+".", c.Block)
+			}
+		}
+		visit("", r.Block)
+		slices.Sort(found[name])
+	}
+	return found, nil
+}
+
 type parsed struct {
 	provider  resource
 	resources map[string]resource

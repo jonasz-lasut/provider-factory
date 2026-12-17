@@ -21,6 +21,12 @@ type Target struct {
 	Major bool `json:"major"`
 }
 
+// BranchPrefix is what the branches of all bumps start with.
+const BranchPrefix = "factory/terraform-provider-"
+
+// Branch is the name of the branch for a bump.
+func (t Target) Branch() string { return BranchPrefix + t.To }
+
 // Next returns the latest release of the current major version. If there's none
 // after the current version, it returns the first release of the next one.
 func Next(current string, tags []string) (Target, error) {

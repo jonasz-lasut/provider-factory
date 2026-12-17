@@ -7,6 +7,8 @@ import (
 	"strings"
 
 	"golang.org/x/mod/semver"
+
+	"github.com/jonasz-lasut/provider-factory/internal/forge"
 )
 
 // Target is the version to update to. To is empty if there's nothing newer.
@@ -19,6 +21,8 @@ type Target struct {
 	Releases []string `json:"releases,omitempty"`
 	// Major is set if To starts a new major version.
 	Major bool `json:"major"`
+	// Blocked says why the bump can't start now.
+	Blocked string `json:"blocked,omitempty"`
 }
 
 // BranchPrefix is what the branches of all bumps start with.
@@ -26,6 +30,22 @@ const BranchPrefix = "factory/terraform-provider-"
 
 // Branch is the name of the branch for a bump.
 func (t Target) Branch() string { return BranchPrefix + t.To }
+
+// Blocked returns the reason not to start a bump: another one is open, or this
+// one was declined by closing its pull request.
+func Blocked(t Target, proposals []forge.Proposal) string {
+	for _, p := range proposals {
+		if p.Open {
+			return "another bump is open: " + p.URL
+		}
+	}
+	for _, p := range proposals {
+		if p.Branch == t.Branch() && !p.Merged {
+			return "this bump was declined: " + p.URL
+		}
+	}
+	return ""
+}
 
 // Next returns the latest release of the current major version. If there's none
 // after the current version, it returns the first release of the next one.

@@ -26,7 +26,7 @@ import (
 
 type nextCmd struct {
 	target
-	Token string `env:"GITHUB_TOKEN,GH_TOKEN" help:"GitHub token, only to raise the rate limit." placeholder:"TOKEN"`
+	Token string `env:"GITHUB_TOKEN,GH_TOKEN" help:"GitHub token, only to read." placeholder:"TOKEN"`
 }
 
 func (cmd nextCmd) next(ctx context.Context, p profile.Profile, repo *git.Repo) (bump.Target, error) {
@@ -61,7 +61,25 @@ func (cmd nextCmd) Run(ctx context.Context, c *cli) error {
 	if err != nil {
 		return err
 	}
+	if next.To != "" {
+		owner, name, _ := strings.Cut(p.Repository, "/")
+		github, err := forge.New(owner, name, cmd.Token)
+		if err != nil {
+			return err
+		}
+		proposals, err := github.Proposals(ctx, bump.BranchPrefix)
+		if err != nil {
+			return err
+		}
+		if next.Blocked = bump.Blocked(next, proposals); next.Blocked != "" {
+			next.To = ""
+		}
+	}
 	return cmd.print(next, func() {
+		if next.Blocked != "" {
+			fmt.Printf("nothing: %s\n", next.Blocked)
+			return
+		}
 		if next.To == "" {
 			fmt.Printf("nothing: %s is the latest version\n", next.From)
 			return

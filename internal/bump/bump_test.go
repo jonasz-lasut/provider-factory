@@ -4,6 +4,8 @@ import (
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
+
+	"github.com/jonasz-lasut/provider-factory/internal/forge"
 )
 
 func TestNext(t *testing.T) {
@@ -53,6 +55,29 @@ func TestNext(t *testing.T) {
 			target, err := Next(tc.args.current, tc.args.tags)
 			if diff := cmp.Diff(tc.want, want{target: target, err: err != nil}, cmp.AllowUnexported(want{})); diff != "" {
 				t.Errorf("%s\n-want, +got:\n%s", tc.reason, diff)
+			}
+		})
+	}
+}
+
+func TestBlocked(t *testing.T) {
+	pr := func(branch string, open, merged bool) forge.Proposal {
+		return forge.Proposal{PullRequest: forge.PullRequest{URL: "u"}, Branch: branch, Open: open, Merged: merged}
+	}
+	cases := map[string]struct {
+		args []forge.Proposal
+		want string
+	}{
+		"None":            {},
+		"OtherIsOpen":     {args: []forge.Proposal{pr(BranchPrefix+"0.2.0", true, false)}, want: "another bump is open: u"},
+		"OtherWasMerged":  {args: []forge.Proposal{pr(BranchPrefix+"0.2.0", false, true)}},
+		"OtherIsDeclined": {args: []forge.Proposal{pr(BranchPrefix+"0.2.0", false, false)}},
+		"Declined":        {args: []forge.Proposal{pr(BranchPrefix+"0.3.0", false, false)}, want: "this bump was declined: u"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			if diff := cmp.Diff(tc.want, Blocked(Target{To: "0.3.0"}, tc.args)); diff != "" {
+				t.Errorf("-want, +got:\n%s", diff)
 			}
 		})
 	}

@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-github/v93/github"
@@ -50,6 +51,15 @@ func TestRead(t *testing.T) {
 		"GET /repos/o/r/actions/runs/7":                                       `{"id":7,"head_sha":"c1","status":"completed","conclusion":"success","html_url":"u"}`,
 		"GET /repos/o/r/actions/workflows/ci.yml/runs?head_sha=c1&per_page=1": `{"workflow_runs":[{"id":7,"head_sha":"c1","status":"in_progress"}]}`,
 		"GET /repos/o/r/actions/workflows/ci.yml/runs?head_sha=c2&per_page=1": `{"workflow_runs":[]}`,
+		"GET /repos/o/r/pulls?per_page=100&state=all": `[
+			{"number":5,"html_url":"u5","state":"open","head":{"ref":"factory/a","user":{"login":"o"}}},
+			{"number":4,"html_url":"u4","state":"open","head":{"ref":"factory/a","user":{"login":"stranger"}}},
+			{"number":3,"html_url":"u3","state":"closed","merged_at":"2026-12-17T10:00:00Z","head":{"ref":"factory/b","user":{"login":"o"}}},
+			{"number":2,"html_url":"u2","state":"open","head":{"ref":"other","user":{"login":"o"}}}]`,
+		"GET /repos/o/r/issues?labels=bug&per_page=100&state=open": `[
+			{"number":9,"title":"new","created_at":"2026-12-10T10:00:00Z"},
+			{"number":8,"title":"pull request","created_at":"2026-12-10T10:00:00Z","pull_request":{}},
+			{"number":7,"title":"old","created_at":"2026-01-10T10:00:00Z"}]`,
 	})
 	ctx := t.Context()
 	cases := map[string]struct {
@@ -68,7 +78,12 @@ func TestRead(t *testing.T) {
 		"LatestRun":      {read: func() (any, error) { r, _, err := g.LatestRun(ctx, "ci.yml", "c1"); return r, err }, want: Run{ID: 7, Commit: "c1", Status: "in_progress"}},
 		"PullRequest":    {read: func() (any, error) { return g.PullRequestOf(ctx, "c1") }, want: PullRequest{Number: 2, URL: "u2"}},
 		"PushedDirectly": {read: func() (any, error) { return g.PullRequestOf(ctx, "c2") }, want: PullRequest{}},
-		"NoRun":          {read: func() (any, error) { _, ok, err := g.LatestRun(ctx, "ci.yml", "c2"); return ok, err }, want: false},
+		"Proposals": {read: func() (any, error) { return g.Proposals(ctx, "factory/") }, want: []Proposal{
+			{PullRequest: PullRequest{Number: 5, URL: "u5"}, Branch: "factory/a", Open: true},
+			{PullRequest: PullRequest{Number: 3, URL: "u3"}, Branch: "factory/b", Merged: true},
+		}},
+		"OpenBugs": {read: func() (any, error) { return g.OpenBugs(ctx, time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)) }, want: map[int]string{9: "new"}},
+		"NoRun":    {read: func() (any, error) { _, ok, err := g.LatestRun(ctx, "ci.yml", "c2"); return ok, err }, want: false},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -89,6 +104,9 @@ func TestWrite(t *testing.T) {
 		"POST /repos/o/r/git/tags":                                `{"sha":"t1"}`,
 		"POST /repos/o/r/releases/generate-notes":                 `{"body":"b"}`,
 		"POST /repos/o/r/releases":                                `{}`,
+		"POST /repos/o/r/pulls":                                   `{"number":5}`,
+		"POST /repos/o/r/issues/5/labels":                         `[]`,
+		"POST /repos/o/r/issues/5/comments":                       `{}`,
 		"POST /repos/o/r/actions/workflows/p.yml/dispatches":      `{"workflow_run_id":7}`,
 		"POST /repos/o/r/actions/workflows/silent.yml/dispatches": `{}`,
 	}
@@ -110,6 +128,21 @@ func TestWrite(t *testing.T) {
 		"NightlyIsNeverLatest": {
 			write: func(g *GitHub) error { return g.CreateRelease(t.Context(), "v1", "b", true) },
 			want:  want{Writes: []string{`POST /repos/o/r/releases {"tag_name":"v1","name":"v1","body":"b","prerelease":true,"make_latest":"false"}`}},
+		},
+		"PullRequest": {
+			write: func(g *GitHub) error {
+				_, err := g.CreatePullRequest(t.Context(), "factory/a", "main", "t", "b")
+				return err
+			},
+			want: want{Writes: []string{`POST /repos/o/r/pulls {"title":"t","head":"factory/a","base":"main","body":"b"}`}},
+		},
+		"Labels": {
+			write: func(g *GitHub) error { return g.AddLabels(t.Context(), 5, "a", "b") },
+			want:  want{Writes: []string{`POST /repos/o/r/issues/5/labels ["a","b"]`}},
+		},
+		"Comment": {
+			write: func(g *GitHub) error { return g.Comment(t.Context(), 5, "b") },
+			want:  want{Writes: []string{`POST /repos/o/r/issues/5/comments {"body":"b"}`}},
 		},
 		"Dispatch": {
 			write: func(g *GitHub) error {

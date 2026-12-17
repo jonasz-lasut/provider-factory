@@ -26,9 +26,9 @@ func Safe(markdown string) (string, error) {
 		return "", fmt.Errorf("the text has %d characters, more than %d", len(markdown), MaxText)
 	case strings.Contains(markdown, "<!--"):
 		return "", errors.New("the text has a hidden comment")
-	case strings.Contains(markdown, "/test-examples"):
-		return "", errors.New("the text has a command that starts tests")
 	}
+	// A comment with this command starts tests, also if it's in a code block.
+	markdown = strings.ReplaceAll(markdown, "/test-examples", "/\u200btest-examples")
 	var b strings.Builder
 	end := 0
 	for _, span := range code.FindAllStringIndex(markdown, -1) {

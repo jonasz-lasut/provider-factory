@@ -25,7 +25,7 @@ func TestSafe(t *testing.T) {
 		"ShortIssue":    {args: "see o/r#1", want: want{Text: "see [o/r 1](https://redirect.github.com/o/r/issues/1)"}},
 		"OwnIssue":      {args: "see #1", want: want{Text: "see #1"}},
 		"Marker":        {args: "<!-- factory:triage -->", want: want{Err: true}},
-		"Tests":         {args: "`/test-examples=\"a.yaml\"`", want: want{Err: true}},
+		"Tests":         {args: "`/test-examples=\"a.yaml\"`", want: want{Text: "`/\u200btest-examples=\"a.yaml\"`"}},
 		"TooLong":       {args: strings.Repeat("a", MaxText+1), want: want{Err: true}},
 	}
 	for name, tc := range cases {

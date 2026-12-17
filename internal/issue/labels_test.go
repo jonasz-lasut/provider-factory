@@ -8,7 +8,6 @@ import (
 
 func TestLabels(t *testing.T) {
 	type args struct {
-		author   string
 		labels   []string
 		findings Findings
 	}
@@ -25,11 +24,6 @@ func TestLabels(t *testing.T) {
 		"GoodFirstIssue": {
 			args: args{findings: Findings{Result: High, Kind: Documentation, GoodFirstIssue: true}},
 			want: want{Add: []string{isTriaged, "documentation", "good first issue"}},
-		},
-		"GoodFirstIssueOfAMaintainer": {
-			reason: "The factory opens the pull request itself.",
-			args:   args{author: "owner", findings: Findings{Result: High, Kind: Bug, GoodFirstIssue: true}},
-			want:   want{Add: []string{isTriaged, "bug"}},
 		},
 		"LowConfidence": {
 			reason: "Without a clear solution it's nothing for a newcomer.",
@@ -57,14 +51,12 @@ func TestLabels(t *testing.T) {
 			want: want{Add: []string{isTriaged, "question"}},
 		},
 		"TriagedAgain": {
-			reason: "The old approval is removed, so that a maintainer can add it again with one click.",
-			args:   args{labels: []string{isTriaged, "bug", ApprovedLabel}, findings: Findings{Result: High, Kind: Bug}},
-			want:   want{Remove: []string{ApprovedLabel}},
+			args: args{labels: []string{isTriaged, "bug"}, findings: Findings{Result: High, Kind: Bug}},
 		},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			add, remove := Labels(Issue{Author: tc.args.author, Labels: tc.args.labels}, tc.args.findings, Maintainers{"owner"})
+			add, remove := Labels(Issue{Labels: tc.args.labels}, tc.args.findings)
 			if diff := cmp.Diff(tc.want, want{Add: add, Remove: remove}); diff != "" {
 				t.Errorf("%s\n-want, +got:\n%s", tc.reason, diff)
 			}

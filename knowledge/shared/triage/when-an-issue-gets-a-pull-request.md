@@ -1,5 +1,5 @@
 ---
-description: Who has to approve the triage of an issue before the factory opens a pull request, how, and what makes an approval void
+description: When the factory opens a pull request for an issue - only after a maintainer asks with /factory-implement - and what makes that request void
 tags: [task/triage]
 verified: 2026-12-17
 ---
@@ -7,26 +7,29 @@ verified: 2026-12-17
 `factory issue next <provider> <number>` decides. Don't open a pull request when it
 says anything but `implement`.
 
-| Opened by | Confidence | What happens |
-| --- | --- | --- |
-| Maintainer | High | Pull request |
-| Anyone else | High | Triage comment, then wait for the approval |
-| Anyone | Low | Triage comment and `needs:maintainer-intervention`, no pull request |
+Every issue is triaged, and no triage leads to a pull request by itself, whoever
+opened the issue and however sure the triage is.
 
-**The approval** is a comment that starts with `approved`, `approve`, `/approve` or
-`lgtm`, or the label `factory:approved`. It has to come from a person in `CODEOWNERS`
-or `OWNERS.md`. From somebody else it doesn't count.
+**The request** is a comment with `/factory-implement` at the start of a line, from a
+person in `CODEOWNERS` or `OWNERS.md`. From somebody else it doesn't count. Labels
+never count, because others can add them.
 
 - It has to be newer than the triage comment.
 - It's void when the title or the text of the issue changes. The factory triages
-  again, and a maintainer approves again.
-- Any other comment of a maintainer leads to a new triage that takes the comment into
-  account. The last comment counts, so a later one takes an approval back.
-- The rest of an approving comment is guidance for the pull request. With the label,
-  that's true for all comments of maintainers.
+  again, and a maintainer asks again.
+- The last comment of a maintainer counts. Any other comment after the request takes it
+  back, and leads to a new triage that takes the comment into account.
+- It works for every result of a triage. With low confidence, the maintainer took the
+  look that the triage asked for.
+- The rest of the comment, and earlier ones of maintainers, are guidance for the pull
+  request.
 - An issue gets one pull request. If a maintainer closes it, the factory doesn't open
   another one.
 
-**The triage comment** starts with the marker that the command looks for. It ends with
-what the pull request would change, so that a maintainer knows what the approval is
-for.
+**Only for the test phase.** Asking every time is more manual work on purpose. The plan
+for later is a list of approved contributors: for their issues, the factory starts the
+pull request by itself when the triage has high confidence. Nothing of that exists yet.
+
+**The triage comment** starts with the marker that the command looks for. With high
+confidence it ends with what the pull request would change, so that a maintainer knows
+what the request is for.

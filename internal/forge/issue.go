@@ -48,7 +48,7 @@ func (g *GitHub) File(ctx context.Context, ref, path string) (string, error) {
 	return content, nil
 }
 
-// Issue reads an issue with its comments and the history of its labels.
+// Issue reads an issue with its comments.
 func (g *GitHub) Issue(ctx context.Context, number int) (issue.Issue, error) {
 	raw, _, err := g.client.Issues.Get(ctx, g.owner, g.name, number)
 	if err != nil {
@@ -70,14 +70,6 @@ func (g *GitHub) Issue(ctx context.Context, number int) (issue.Issue, error) {
 			return i, fmt.Errorf("cannot list the comments of issue %d: %w", number, err)
 		}
 		i.Comments = append(i.Comments, issue.Comment{Author: c.GetUser().GetLogin(), Body: c.GetBody(), At: c.GetCreatedAt().Time})
-	}
-	for e, err := range g.client.Issues.ListIssueEventsIter(ctx, g.owner, g.name, number, &github.ListOptions{PerPage: 100}) {
-		if err != nil {
-			return i, fmt.Errorf("cannot list the events of issue %d: %w", number, err)
-		}
-		if e.GetEvent() == "labeled" {
-			i.Labeled = append(i.Labeled, issue.Labeled{Label: e.GetLabel().GetName(), By: e.GetActor().GetLogin(), At: e.GetCreatedAt().Time})
-		}
 	}
 	prs, _, err := g.client.PullRequests.List(ctx, g.owner, g.name,
 		&github.PullRequestListOptions{State: "all", Head: g.owner + ":" + issue.Branch(number)})

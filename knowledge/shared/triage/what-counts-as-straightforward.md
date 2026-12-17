@@ -16,8 +16,7 @@ issue alone, also when it was assigned after the triage started.
 Typical: a missing reference, a resource that upstream has and the provider doesn't
 list, a field to skip in late initialization, a wrong example, a README error.
 
-That alone doesn't lead to a pull request: an issue from the community needs an
-approval first. See [when an issue gets a pull request](when-an-issue-gets-a-pull-request.md).
+That alone doesn't lead to a pull request: a maintainer has to ask for it. See [when an issue gets a pull request](when-an-issue-gets-a-pull-request.md).
 
 A new feature can be easy to add and still not be wanted. Say in the triage what it
 adds and what it costs to maintain, so that a maintainer can decide.

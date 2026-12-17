@@ -12,11 +12,14 @@ import (
 	"time"
 )
 
-// ApprovedLabel lets the factory open a pull request, like a comment that starts
-// with "approved".
-const ApprovedLabel = "factory:approved"
+// Command is what a maintainer writes at the start of a line of a comment, so that
+// the factory opens a pull request. Nothing else starts one.
+//
+// TODO: this is strict for the test phase. Later, a list of approved contributors can
+// let the factory start by itself when the triage has high confidence.
+const Command = "/factory-implement"
 
-var approved = regexp.MustCompile(`(?i)^\s*(/approve|approved?|lgtm)([\s.,:;!-]|$)`)
+var command = regexp.MustCompile(`(?m)^` + regexp.QuoteMeta(Command) + `(\s|$)`)
 
 // Branch is the name of the branch for an issue.
 func Branch(number int) string { return fmt.Sprintf("%s%d", branchPrefix, number) }
@@ -43,8 +46,6 @@ type Issue struct {
 	Assignees     []string
 	Labels        []string
 	Comments      []Comment
-	// Labeled lists when labels were added, oldest first.
-	Labeled []Labeled
 	// HasPullRequest is true if the factory opened one for the issue before,
 	// whatever became of it.
 	HasPullRequest bool
@@ -55,13 +56,6 @@ type Comment struct {
 	Author string
 	Body   string
 	At     time.Time
-}
-
-// Labeled says who added a label.
-type Labeled struct {
-	Label string
-	By    string
-	At    time.Time
 }
 
 // Result is the outcome of a triage.
@@ -138,13 +132,8 @@ func Decide(i Issue, maintainers Maintainers, bot string) Decision {
 		return Decision{Triage, "its text changed since the triage"}
 	}
 
-	if result == High {
-		if maintainers.Has(i.Author) {
-			return Decision{Implement, "a maintainer opened it"}
-		}
-		if by, ok := i.approval(maintainers, at); ok {
-			return Decision{Implement, by + " approved the triage"}
-		}
+	if by, ok := i.request(maintainers, at); ok {
+		return Decision{Implement, by + " asked for it"}
 	}
 	for _, c := range i.Comments {
 		switch {
@@ -155,16 +144,10 @@ func Decide(i Issue, maintainers Maintainers, bot string) Decision {
 			return Decision{Triage, "the author answered"}
 		}
 	}
-	switch result {
-	case Information:
+	if result == Information {
 		return Decision{Wait, "the author has to add information"}
-	case Low:
-		return Decision{Wait, "a maintainer has to look at it"}
-	case Answer:
-		return Decision{Wait, "the triage answered it"}
-	default:
-		return Decision{Wait, "a maintainer has to approve the triage"}
 	}
+	return Decision{Wait, "a maintainer can ask for a pull request with " + Command}
 }
 
 // triage finds the latest triage comment of the factory.
@@ -180,29 +163,15 @@ func (i Issue) triage(bot string) (result Result, text string, at time.Time, ok 
 	return result, text, at, ok
 }
 
-// approval returns the maintainer who approved the triage from the given time.
-// The approval has to be newer, so it can't be for findings that nobody has read.
-// Of several comments by maintainers, the last one counts.
-func (i Issue) approval(maintainers Maintainers, triaged time.Time) (string, bool) {
+// request returns the maintainer who asked for a pull request after the triage from
+// the given time. An older request could be for another text. Of several comments by
+// maintainers the last one counts, so a later one takes the request back.
+func (i Issue) request(maintainers Maintainers, triaged time.Time) (string, bool) {
 	var latest Comment
 	for _, c := range i.Comments {
 		if maintainers.Has(c.Author) && c.At.After(triaged) && !c.At.Before(latest.At) {
 			latest = c
 		}
 	}
-	if approved.MatchString(latest.Body) {
-		return latest.Author, true
-	}
-	var last Labeled
-	for _, l := range i.Labeled {
-		if l.Label == ApprovedLabel && !l.At.Before(last.At) {
-			last = l
-		}
-	}
-	for _, l := range i.Labels {
-		if l == ApprovedLabel {
-			return last.By, maintainers.Has(last.By) && last.At.After(triaged)
-		}
-	}
-	return "", false
+	return latest.Author, command.MatchString(strings.ReplaceAll(latest.Body, "\r\n", "\n"))
 }

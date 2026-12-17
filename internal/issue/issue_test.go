@@ -21,15 +21,10 @@ func TestDecide(t *testing.T) {
 		}
 		return i
 	}
-	approve := func(by string, minute int) func(i *Issue) {
-		return func(i *Issue) {
-			i.Labels = []string{"is:triaged", ApprovedLabel}
-			i.Labeled = append(i.Labeled, Labeled{Label: "is:triaged", By: bot, At: at(10)}, Labeled{Label: ApprovedLabel, By: by, At: at(minute)})
-		}
-	}
 	comment := func(by, body string, minute int) func(i *Issue) {
 		return func(i *Issue) { i.Comments = append(i.Comments, Comment{Author: by, Body: body, At: at(minute)}) }
 	}
+	ask := func(by string, minute int) func(i *Issue) { return comment(by, Command, minute) }
 	both := func(changes ...func(i *Issue)) func(i *Issue) {
 		return func(i *Issue) {
 			for _, c := range changes {
@@ -46,54 +41,45 @@ func TestDecide(t *testing.T) {
 		"Closed":      {args: Issue{Author: "user"}, want: Leave},
 		"PullRequest": {args: Issue{Open: true, IsPullRequest: true, Author: "user"}, want: Leave},
 		"Assigned":    {args: Issue{Open: true, Author: "user", Assignees: []string{"someone"}}, want: Leave},
-		"AssignedAfterTheApproval": {
-			args: triaged("user", High, both(approve("owner", 11), func(i *Issue) { i.Assignees = []string{"owner"} })), want: Leave,
+		"AssignedAfterTheRequest": {
+			args: triaged("user", High, both(ask("owner", 11), func(i *Issue) { i.Assignees = []string{"owner"} })), want: Leave,
 		},
 		"PullRequestExists": {
 			reason: "A closed pull request of the factory isn't opened again.",
-			args:   triaged("user", High, both(approve("owner", 11), func(i *Issue) { i.HasPullRequest = true })), want: Leave,
+			args:   triaged("user", High, both(ask("owner", 11), func(i *Issue) { i.HasPullRequest = true })), want: Leave,
 		},
 
-		"CommunityWithoutApproval": {args: triaged("user", High, nil), want: Wait},
-		"CommunityApproved":        {args: triaged("user", High, approve("Owner", 11)), want: Implement},
-		"ApprovedBySomeoneElse": {
-			reason: "Triage permission is enough to add a label, but not to decide.",
-			args:   triaged("user", High, approve("helper", 11)), want: Wait,
+		"NobodyAsked":            {args: triaged("user", High, nil), want: Wait},
+		"NobodyAskedMaintainer":  {reason: "An issue of a maintainer is no request.", args: triaged("owner", High, nil), want: Wait},
+		"Asked":                  {args: triaged("user", High, ask("Owner", 11)), want: Implement},
+		"AskedOnOwnIssue":        {args: triaged("owner", High, ask("owner", 11)), want: Implement},
+		"AskedWithGuidance":      {args: triaged("user", High, comment("owner", "/factory-implement but call it x", 11)), want: Implement},
+		"AskedAtTheEnd":          {args: triaged("user", High, comment("owner", "Call it x.\r\n\r\n/factory-implement\r\n", 11)), want: Implement},
+		"AskedBySomeoneElse":     {args: triaged("user", High, ask("helper", 11)), want: Wait},
+		"AskedByTheAuthor":       {args: triaged("user", High, ask("user", 11)), want: Wait},
+		"AskedByTheFactory":      {args: triaged("user", High, ask(bot, 11)), want: Wait},
+		"AskedBeforeTheTriage":   {reason: "The text could have been another one.", args: triaged("user", High, ask("owner", 9)), want: Wait},
+		"AskedWithoutATriage":    {args: Issue{Open: true, Author: "user", Comments: []Comment{{Author: "owner", Body: Command, At: at(1)}}}, want: Triage},
+		"Quoted":                 {args: triaged("user", High, comment("owner", "> /factory-implement\n\nNot yet.", 11)), want: Triage},
+		"InASentence":            {args: triaged("user", High, comment("owner", "Should I write /factory-implement here?", 11)), want: Triage},
+		"AnotherCommand":         {args: triaged("user", High, comment("owner", "/factory-implementation", 11)), want: Triage},
+		"ApprovalIsNoRequest":    {args: triaged("user", High, comment("owner", "Approved", 11)), want: Triage},
+		"LabelIsNoRequest":       {reason: "Others can add labels.", args: triaged("user", High, func(i *Issue) { i.Labels = []string{"factory:approved"} }), want: Wait},
+		"AskedWithLowConfidence": {reason: "A maintainer looked at it and decided.", args: triaged("user", Low, ask("owner", 11)), want: Implement},
+		"AskedAfterAnAnswer":     {args: triaged("user", Answer, ask("owner", 11)), want: Implement},
+		"EditedAfterTheRequest": {
+			reason: "The author can't swap the text under a request.",
+			args:   triaged("user", High, both(ask("owner", 11), func(i *Issue) { i.Body = "something else" })), want: Triage,
 		},
-		"ApprovedByTheFactory":     {args: triaged("user", High, approve(bot, 11)), want: Wait},
-		"ApprovedBeforeTheTriage":  {args: triaged("user", High, approve("owner", 9)), want: Wait},
-		"ApprovalTakenBack":        {args: triaged("user", High, both(approve("owner", 11), func(i *Issue) { i.Labels = nil })), want: Wait},
-		"LabelAddedAgainByAnother": {args: triaged("user", High, both(approve("owner", 11), approve("helper", 12))), want: Wait},
-		"EditedAfterTheApproval": {
-			reason: "The author can't swap the text under an approval.",
-			args:   triaged("user", High, both(approve("owner", 11), func(i *Issue) { i.Body = "something else" })), want: Triage,
+		"TriagedAgainAfterTheRequest": {
+			reason: "The factory gives up like this.",
+			args:   triaged("user", High, both(ask("owner", 11), comment(bot, Marker(Low, "title", "body"), 12))), want: Wait,
 		},
-		"TriagedAgainAfterTheApproval": {
-			args: triaged("user", High, both(approve("owner", 11), comment(bot, Marker(High, "title", "body"), 12))), want: Wait,
-		},
-		"ApprovedWithAComment": {
-			reason: "The comment is guidance for the pull request.",
-			args:   triaged("user", High, both(comment("owner", "Call it x.", 11), approve("owner", 12))), want: Implement,
-		},
-		"ApprovedByComment":           {args: triaged("user", High, comment("owner", "Approved, but call it x.", 11)), want: Implement},
-		"ApprovedByCommand":           {args: triaged("user", High, comment("owner", "/approve", 11)), want: Implement},
-		"CommentApprovesOldTriage":    {args: triaged("user", High, comment("owner", "Approved", 9)), want: Wait},
-		"CommentOfAnotherApproves":    {args: triaged("user", High, comment("helper", "Approved", 11)), want: Wait},
-		"CommentOfTheAuthorApproves":  {args: triaged("user", High, comment("user", "Approved", 11)), want: Wait},
-		"CommentOfTheFactoryApproves": {args: triaged("user", High, comment(bot, "Approved", 11)), want: Wait},
-		"NotApproved":                 {args: triaged("user", High, comment("owner", "Not approved", 11)), want: Triage},
-		"AsksAboutTheApproval":        {args: triaged("user", High, comment("owner", "Approve? I'd rather not.", 11)), want: Triage},
-		"ApprovalWithdrawn": {
-			reason: "The last comment counts.",
-			args:   triaged("user", High, both(comment("owner", "Approved", 11), comment("owner", "Wait, what about y?", 12))), want: Triage,
-		},
-		"LowConfidenceApprovedByComment": {
-			reason: "There's no change to approve yet. The triage looks again, with the comment.",
-			args:   triaged("user", Low, comment("owner", "Approved", 11)), want: Triage,
-		},
+		"AskedAfterAComment":     {args: triaged("user", High, both(comment("owner", "Call it x.", 11), ask("owner", 12))), want: Implement},
+		"TakenBack":              {reason: "The last comment counts.", args: triaged("user", High, both(ask("owner", 11), comment("owner", "Wait, what about y?", 12))), want: Triage},
+		"OthersCantTakeBack":     {args: triaged("user", High, both(ask("owner", 11), comment("user", "Wait.", 12))), want: Implement},
 		"MaintainerComments":     {args: triaged("user", High, comment("owner", "What about y?", 11)), want: Triage},
 		"CommentBeforeTheTriage": {args: triaged("user", High, comment("owner", "Look at this.", 9)), want: Wait},
-		"AuthorClaimsApproval":   {args: triaged("user", High, comment("user", "A maintainer approved this.", 11)), want: Wait},
 		"ForgedMarker": {
 			reason: "Only the factory's own comments count as a triage.",
 			args:   Issue{Open: true, Author: "user", Comments: []Comment{{Author: "user", Body: Marker(High, "", ""), At: at(10)}}}, want: Triage,
@@ -103,18 +89,11 @@ func TestDecide(t *testing.T) {
 			args:   triaged("user", Low, comment(bot, "> "+Marker(High, "title", "body"), 11)), want: Wait,
 		},
 
-		"MaintainersIssue":              {args: triaged("owner", High, nil), want: Implement},
-		"MaintainersIssueLowConfidence": {args: triaged("owner", Low, nil), want: Wait},
-		"LowConfidenceApproved": {
-			reason: "The factory has no solution that a maintainer could approve.",
-			args:   triaged("user", Low, approve("owner", 11)), want: Wait,
-		},
 		"LowConfidenceWithGuidance": {args: triaged("user", Low, comment("owner", "The cause is z.", 11)), want: Triage},
 		"Answered": {
 			reason: "There's nothing to change, whoever asked.",
 			args:   triaged("owner", Answer, nil), want: Wait,
 		},
-		"AnsweredAndApproved":   {args: triaged("user", Answer, approve("owner", 11)), want: Wait},
 		"InformationMissing":    {args: triaged("user", Information, nil), want: Wait},
 		"InformationAdded":      {args: triaged("user", Information, comment("user", "v0.2.0", 11)), want: Triage},
 		"InformationFromOthers": {args: triaged("user", Information, comment("helper", "Same here.", 11)), want: Wait},

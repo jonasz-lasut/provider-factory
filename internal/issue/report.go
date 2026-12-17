@@ -16,7 +16,7 @@ type Report struct {
 	Findings
 	// Comment is for the author of the issue.
 	Comment string `json:"comment"`
-	// Change says what a pull request would do. A maintainer approves it.
+	// Change says what a pull request would do. A maintainer can ask for it.
 	Change string `json:"change,omitempty"`
 	// Notes are for a maintainer, such as what's still open.
 	Notes string `json:"notes,omitempty"`
@@ -56,10 +56,8 @@ func LoadReport(path string) (Report, error) {
 const TemplateName = "triage-comment.md.tmpl"
 
 // Text renders the triage comment. It starts with the marker.
-func (r Report) Text(template string, i Issue, maintainers Maintainers) (string, error) {
-	text, err := render.Text(template, map[string]any{
-		"Report": r, "ApprovedLabel": ApprovedLabel, "Maintainer": maintainers.Has(i.Author),
-	})
+func (r Report) Text(template string, i Issue) (string, error) {
+	text, err := render.Text(template, map[string]any{"Report": r, "Command": Command})
 	if err != nil {
 		return "", err
 	}

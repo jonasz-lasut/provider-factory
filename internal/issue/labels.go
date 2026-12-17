@@ -33,14 +33,14 @@ const (
 )
 
 // Labels says which labels to add and to remove after a triage.
-func Labels(i Issue, f Findings, maintainers Maintainers) (add, remove []string) {
+func Labels(i Issue, f Findings) (add, remove []string) {
 	state := isTriaged
 	if f.Result == Information {
 		state = needsInformation
 	}
 	want := []string{state}
-	// The triage states exclude each other. An approval was for the old findings.
-	for _, l := range []string{needsTriage, needsInformation, isTriaged, ApprovedLabel} {
+	// The triage states exclude each other.
+	for _, l := range []string{needsTriage, needsInformation, isTriaged} {
 		if l != state && slices.Contains(i.Labels, l) {
 			remove = append(remove, l)
 		}
@@ -58,8 +58,7 @@ func Labels(i Issue, f Findings, maintainers Maintainers) (add, remove []string)
 	if f.Result == Low {
 		want = append(want, "needs:maintainer-intervention")
 	}
-	// The factory solves a maintainer's issue right away, so nobody should start on it.
-	if f.GoodFirstIssue && f.Result == High && !f.Blocked && !maintainers.Has(i.Author) {
+	if f.GoodFirstIssue && f.Result == High && !f.Blocked {
 		want = append(want, "good first issue")
 	}
 	for _, l := range want {

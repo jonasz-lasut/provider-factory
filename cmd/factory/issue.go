@@ -133,16 +133,15 @@ func (cmd issueCommentCmd) Run(ctx context.Context, c *cli) error {
 	if err != nil {
 		return err
 	}
-	text, err := report.Text(template, s.issue, s.maintainers)
+	text, err := report.Text(template, s.issue)
 	if err != nil {
 		return err
 	}
-	add, remove := issue.Labels(s.issue, report.Findings, s.maintainers)
+	add, remove := issue.Labels(s.issue, report.Findings)
 	if cmd.DryRun {
 		fmt.Printf("add labels: %s\nremove labels: %s\n\n%s", strings.Join(add, ", "), strings.Join(remove, ", "), text)
 		return nil
 	}
-	// The labels come first, so that an approval is always newer than the comment.
 	if err := s.github.RemoveLabels(ctx, cmd.Number, remove...); err != nil {
 		return err
 	}

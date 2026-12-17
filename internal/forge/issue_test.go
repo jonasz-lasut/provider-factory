@@ -58,9 +58,6 @@ func TestIssue(t *testing.T) {
 			"GET /repos/o/r/issues/7": `{"state":"open","title":"t","body":"b","user":{"login":"user"},
 				"assignees":[{"login":"a"}],"labels":[{"name":"l"}]}`,
 			"GET /repos/o/r/issues/7/comments?per_page=100": `[{"body":"c","user":{"login":"bot[bot]"},"created_at":"2026-12-17T10:00:00Z"}]`,
-			"GET /repos/o/r/issues/7/events?per_page=100": `[{"event":"renamed","actor":{"login":"user"}},
-				{"event":"labeled","label":{"name":"l"},"actor":{"login":"owner"},"created_at":"2026-12-17T11:00:00Z"},
-				{"event":"unlabeled","label":{"name":"l"},"actor":{"login":"owner"},"created_at":"2026-12-17T12:00:00Z"}]`,
 			pulls: pr,
 		}
 	}
@@ -68,7 +65,6 @@ func TestIssue(t *testing.T) {
 		return issue.Issue{
 			Open: true, Author: "user", Title: "t", Body: "b", Assignees: []string{"a"}, Labels: []string{"l"},
 			Comments:       []issue.Comment{{Author: "bot[bot]", Body: "c", At: time.Date(2026, 12, 17, 10, 0, 0, 0, time.UTC)}},
-			Labeled:        []issue.Labeled{{Label: "l", By: "owner", At: time.Date(2026, 12, 17, 11, 0, 0, 0, time.UTC)}},
 			HasPullRequest: hasPullRequest,
 		}
 	}

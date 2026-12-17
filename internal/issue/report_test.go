@@ -53,29 +53,24 @@ func TestReportText(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	type args struct {
-		author string
-		report Report
-	}
 	type want struct {
 		Next Action
 		End  string
 	}
 	high := Report{Findings: Findings{Result: High}, Comment: "Finding.", Change: "Change."}
 	cases := map[string]struct {
-		args args
+		args Report
 		want want
 	}{
-		"Community":   {args: args{"user", high}, want: want{Wait, "A maintainer can approve the proposed change with a comment that starts with `approved`, or with the label `factory:approved`. The factory opens a pull request then."}},
-		"Maintainer":  {args: args{"owner", high}, want: want{Implement, "The factory opens a pull request with the proposed change."}},
-		"Low":         {args: args{"owner", Report{Findings: Findings{Result: Low}, Comment: "Finding."}}, want: want{Wait, "A maintainer takes a look next."}},
-		"Information": {args: args{"user", Report{Findings: Findings{Result: Information}, Comment: "Finding."}}, want: want{Wait, "Please add what's missing in a comment."}},
-		"Answer":      {args: args{"user", Report{Findings: Findings{Result: Answer}, Comment: "Finding."}}, want: want{Wait, "If this doesn't answer it, a maintainer takes a look."}},
+		"High":        {args: high, want: want{Wait, "A maintainer can ask the factory for a pull request with the comment `/factory-implement`."}},
+		"Low":         {args: Report{Findings: Findings{Result: Low}, Comment: "Finding."}, want: want{Wait, "A maintainer takes a look next, and can ask the factory for a pull request with the comment `/factory-implement`."}},
+		"Information": {args: Report{Findings: Findings{Result: Information}, Comment: "Finding."}, want: want{Wait, "Please add what's missing in a comment."}},
+		"Answer":      {args: Report{Findings: Findings{Result: Answer}, Comment: "Finding."}, want: want{Wait, "If this doesn't answer it, a maintainer takes a look."}},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			i := Issue{Open: true, Author: tc.args.author, Title: "title", Body: "body"}
-			text, err := tc.args.report.Text(string(template), i, Maintainers{"owner"})
+			i := Issue{Open: true, Author: "user", Title: "title", Body: "body"}
+			text, err := tc.args.Text(string(template), i)
 			if err != nil {
 				t.Fatal(err)
 			}

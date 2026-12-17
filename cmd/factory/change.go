@@ -239,11 +239,11 @@ func (cmd changePublishCmd) giveUp(ctx context.Context, c *cli, w work, reason s
 	if err != nil {
 		return err
 	}
-	text, err := report.Text(template, w.issue, w.maintainers)
+	text, err := report.Text(template, w.issue)
 	if err != nil {
 		return err
 	}
-	add, remove := issue.Labels(w.issue, report.Findings, w.maintainers)
+	add, remove := issue.Labels(w.issue, report.Findings)
 	if cmd.DryRun {
 		fmt.Printf("add labels: %s\nremove labels: %s\n\n%s", strings.Join(add, ", "), strings.Join(remove, ", "), text)
 		return nil

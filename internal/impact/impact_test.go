@@ -40,7 +40,7 @@ func TestAssess(t *testing.T) {
 		want   want
 	}{
 		"Unpublished": {
-			files: map[string]string{"README.md": "b", "examples/a.yaml": "b", "internal/a_test.go": "b", "cmd/provider/testdata/x.yaml": "b", ".github/workflows/ci.yml": "b", "config/schema.json": "b"},
+			files: map[string]string{"README.md": "b", "examples/a.yaml": "b", "internal/a_test.go": "b", "cmd/provider/testdata/x.yaml": "b", ".github/workflows/ci.yml": "b", ".factory/test-examples-denylist.yaml": "b", "config/schema.json": "b"},
 			want:  want{Any: false},
 		},
 		"MakefileWithoutABump": {files: map[string]string{"Makefile": "export TF_VERSION ?= 0.1.0\nother = 1\n"}, want: want{Any: false}},

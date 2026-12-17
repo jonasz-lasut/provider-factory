@@ -43,16 +43,20 @@ const crdDirectory = "package/crds/"
 // the code generator are listed because their effect shows in its output.
 var (
 	unpublishedDirectories = []string{
-		".github/", "build/", "cluster/local/", "cluster/test/", "docs/", "examples/",
+		"build/", "cluster/local/", "cluster/test/", "docs/", "examples/",
 		"examples-generated/", "extensions/", "scripts/",
 	}
 	unpublishedFiles = []string{
-		".gitignore", ".gitmodules", ".golangci.yml", "CODEOWNERS", "LICENSE", "Makefile", "build",
+		"CODEOWNERS", "LICENSE", "Makefile", "build",
 		"config/generated.lst", "config/provider-metadata.yaml", "config/schema.json",
 	}
 )
 
 func published(file string) bool {
+	// Settings of tools, such as .github and .factory.
+	if strings.HasPrefix(file, ".") {
+		return false
+	}
 	if slices.Contains(unpublishedFiles, file) || strings.HasSuffix(file, ".md") || strings.HasSuffix(file, "_test.go") {
 		return false
 	}

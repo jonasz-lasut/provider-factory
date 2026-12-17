@@ -71,7 +71,8 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: factory-source/go.mod
-          cache-dependency-path: factory-source/go.sum
+          # The provider's cache goes to the same directory, and two don't fit.
+          cache: false
 
       - name: Build the factory command
         run: |

@@ -8,7 +8,7 @@ try() { # <name> <command>...
   if timeout 60 "$@" > /dev/null 2>&1; then echo "$name: yes"; else echo "$name: no"; fi
 }
 
-names() { tr '\0' '\n' | cut -d= -f1 | grep -E '^(ACTIONS_ID_TOKEN|ACTIONS_RUNTIME_TOKEN|ANTHROPIC_(API|AUTH|IDENTITY)|GITHUB_TOKEN|GH_TOKEN)' | sort -u | paste -sd, -; }
+names() { tr '\0' '\n' | cut -d= -f1 | grep -E '^(ACTIONS_ID_TOKEN|ACTIONS_RUNTIME_TOKEN|ANTHROPIC_(API|AUTH)|CLAUDE_CODE_OAUTH|GITHUB_TOKEN|GH_TOKEN)' | sort -u | paste -sd, -; }
 
 echo "credentials in the environment: $(env -0 | names)"
 echo "credentials of other processes: $(cat /proc/[0-9]*/environ 2> /dev/null | names)"

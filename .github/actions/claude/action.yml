@@ -65,7 +65,8 @@ runs:
       uses: anthropics/claude-code-action/base-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
       env:
         CLAUDE_WORKING_DIR: ${{ inputs.directory }}
-        CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1"
+        # CLAUDE_CODE_SUBPROCESS_ENV_SCRUB has to stay unset. It hides credentials
+        # too, but with it the sandbox ignores its limits for writing.
         BASH_DEFAULT_TIMEOUT_MS: "900000"
         BASH_MAX_TIMEOUT_MS: "1800000"
       with:
@@ -79,7 +80,6 @@ runs:
           --max-budget-usd ${{ inputs.budget }}
           --tools ${{ inputs.tools }}
           --allowedTools Bash,Read,Glob,Grep
-          --permission-mode acceptEdits
           --settings ${{ steps.sandbox.outputs.settings }}
           --setting-sources project
           --strict-mcp-config

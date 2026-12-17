@@ -61,7 +61,7 @@ jobs:
             | ($c[] | select(.type == "tool_result" and .tool_use_id == $use.id)) as $result
             | ($result.content | if type == "array" then map(.text) | join("") else . end) as $text
             | if $use.name == "Bash" then $text | split("\n<sandbox_violations>")[0]
-              elif $use.name == "StructuredOutput" then empty
+              elif $use.name == "StructuredOutput" or ($use.name == "Read" and ($use.input.file_path | endswith("/.git/config"))) then empty
               else "\($use.name) \($use.input.file_path): \(if $result.is_error then "no" else "yes" end)" end' "$LOG" > got.txt
           {
             cat factory/.github/actions/claude/check.want

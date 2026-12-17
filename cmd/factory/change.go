@@ -34,6 +34,7 @@ type changeNextCmd struct {
 	Number int    `arg:"" help:"Number of the issue or the pull request."`
 	App    string `env:"FACTORY_APP_SLUG" required:"" help:"Slug of the GitHub App that the factory works as." placeholder:"SLUG"`
 	Token  string `env:"GITHUB_TOKEN,GH_TOKEN" help:"GitHub token. A public repository needs none to read." placeholder:"TOKEN"`
+	RunID  int64  `name:"run" env:"GITHUB_RUN_ID" help:"Workflow run that does the work. Its own claim doesn't stop it." placeholder:"ID"`
 }
 
 func (cmd changeNextCmd) bot() string { return cmd.App + "[bot]" }
@@ -71,6 +72,9 @@ func (cmd changeNextCmd) read(ctx context.Context, c *cli) (w work, err error) {
 		d := issue.Decide(w.issue, w.maintainers, cmd.bot())
 		w.Ready, w.Reason = d.Action == issue.Implement, d.Reason
 		w.Branch, w.Start = issue.Branch(cmd.Number), w.profile.Branch
+		if run, ok := w.issue.ClaimedBy(cmd.bot(), cmd.RunID, time.Now()); ok && w.Ready {
+			w.Ready, w.Reason = false, "run "+run+" works on it"
+		}
 		return w, nil
 	}
 	if w.pull, err = w.github.Review(ctx, cmd.Number); err != nil {
@@ -88,6 +92,50 @@ func (cmd changeNextCmd) Run(ctx context.Context, c *cli) error {
 		return err
 	}
 	return cmd.print(w, func() { fmt.Printf("ready: %t, %s\n", w.Ready, w.Reason) })
+}
+
+type changeClaimCmd struct {
+	changeNextCmd
+	Server     string `env:"GITHUB_SERVER_URL" default:"https://github.com" help:"Address of GitHub." placeholder:"URL"`
+	Repository string `env:"GITHUB_REPOSITORY" required:"" help:"Repository with the workflows of the factory." placeholder:"OWNER/NAME"`
+	Commit     string `env:"GITHUB_SHA" required:"" help:"Commit of the factory that does the work." placeholder:"COMMIT"`
+}
+
+func (cmd changeClaimCmd) Run(ctx context.Context, c *cli) error {
+	w, err := cmd.read(ctx, c)
+	if err != nil {
+		return err
+	}
+	if cmd.Kind != kindIssue || cmd.RunID == 0 {
+		return errors.New("a claim needs an issue and the ID of a run")
+	}
+	if !w.Ready {
+		return fmt.Errorf("there's nothing to claim: %s", w.Reason)
+	}
+	request, _ := w.issue.Request(w.maintainers, cmd.bot())
+	home := cmd.Server + "/" + cmd.Repository
+	return w.github.Comment(ctx, cmd.Number, issue.Claim{
+		Run: cmd.RunID, RunURL: fmt.Sprintf("%s/actions/runs/%d", home, cmd.RunID),
+		Commit: cmd.Commit, CommitURL: home + "/commit/" + cmd.Commit,
+		Request: request.URL, Started: time.Now(),
+	}.Text())
+}
+
+type changeFinishCmd struct {
+	changeNextCmd
+	Outcome string `required:"" enum:"success,failure,cancelled,skipped" help:"How the run ended: success, failure, cancelled or skipped."`
+}
+
+func (cmd changeFinishCmd) Run(ctx context.Context, c *cli) error {
+	w, err := cmd.read(ctx, c)
+	if err != nil {
+		return err
+	}
+	claimed, ok := w.issue.ClaimOf(cmd.bot(), cmd.RunID)
+	if !ok {
+		return fmt.Errorf("run %d has no claim on issue %d", cmd.RunID, cmd.Number)
+	}
+	return w.github.EditComment(ctx, claimed.ID, w.issue.Finish(claimed, cmd.RunID, issue.Outcome(cmd.Outcome), time.Now()))
 }
 
 type changePromptCmd struct {

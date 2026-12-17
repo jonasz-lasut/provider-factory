@@ -26,6 +26,11 @@ never count, because others can add them.
 - An issue gets one pull request. If a maintainer closes it, the factory doesn't open
   another one.
 
+**The claim** is a comment of the factory at the start of the work. It names the run, the
+commit of the factory and the request. While it says that the factory is working, other
+runs leave the issue alone, at most for three hours. The end of the run goes into the
+same comment, whether it opened a pull request, gave up or failed.
+
 **Only for the test phase.** Asking every time is more manual work on purpose. The plan
 for later is a list of approved contributors: for their issues, the factory starts the
 pull request by itself when the triage has high confidence. Nothing of that exists yet.

@@ -61,19 +61,19 @@ func TestIssue(t *testing.T) {
 			pulls: pr,
 		}
 	}
-	want := func(hasPullRequest bool) issue.Issue {
+	want := func(pullRequest int) issue.Issue {
 		return issue.Issue{
 			Open: true, Author: "user", Title: "t", Body: "b", Assignees: []string{"a"}, Labels: []string{"l"},
-			Comments:       []issue.Comment{{Author: "bot[bot]", Body: "c", At: time.Date(2026, 12, 17, 10, 0, 0, 0, time.UTC)}},
-			HasPullRequest: hasPullRequest,
+			Comments:    []issue.Comment{{Author: "bot[bot]", Body: "c", At: time.Date(2026, 12, 17, 10, 0, 0, 0, time.UTC)}},
+			PullRequest: pullRequest,
 		}
 	}
 	cases := map[string]struct {
 		args map[string]string
 		want issue.Issue
 	}{
-		"NoPullRequest":     {args: answers(`[]`), want: want(false)},
-		"ClosedPullRequest": {args: answers(`[{"number":8,"state":"closed"}]`), want: want(true)},
+		"NoPullRequest":     {args: answers(`[]`), want: want(0)},
+		"ClosedPullRequest": {args: answers(`[{"number":8,"state":"closed"}]`), want: want(8)},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {

@@ -46,7 +46,7 @@ func TestDecide(t *testing.T) {
 		},
 		"PullRequestExists": {
 			reason: "A closed pull request of the factory isn't opened again.",
-			args:   triaged("user", High, both(ask("owner", 11), func(i *Issue) { i.HasPullRequest = true })), want: Leave,
+			args:   triaged("user", High, both(ask("owner", 11), func(i *Issue) { i.PullRequest = 8 })), want: Leave,
 		},
 
 		"NobodyAsked":            {args: triaged("user", High, nil), want: Wait},

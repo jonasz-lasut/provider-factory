@@ -14,7 +14,7 @@ It's in a test phase, on one provider:
 
 ```mermaid
 flowchart TD
-  poll["Poll: every hour, without Claude"]
+  poll["Poll: every 15 minutes, without Claude"]
   poll -- "new or changed issue" --> triage["Triage"]
   poll -- "comment /factory-implement" --> solve["Solve the issue"]
   poll -- "new Terraform provider release" --> bump["Update the Terraform provider"]
@@ -76,8 +76,13 @@ More labels say what it's about, such as `bug`, `info:new-resource` and
 No triage opens a pull request by itself. A maintainer asks with `/factory-implement` at
 the start of a line, after the triage and whatever its result. The request is void if
 the title or the text of the issue changes, or if a maintainer comments again before the
-pull request is open. If the change doesn't work out, the factory comments the reason
-instead. Each issue gets one pull request, and once that's closed the command does
+pull request is open.
+
+When the work starts, the factory claims the issue with a comment. It links the request,
+the workflow run and the version of the factory, and other runs leave the issue alone.
+At the end, the same comment says how the run ended, so the issue keeps a record of each
+run. If the change doesn't work out, the factory comments the reason instead of opening
+a pull request. Each issue gets one pull request, and once that's closed the command does
 nothing.
 
 Later, issues of approved contributors can get a pull request without asking when the

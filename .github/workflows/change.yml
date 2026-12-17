@@ -52,7 +52,67 @@ defaults:
     shell: bash
 
 jobs:
+  # Says on the issue that this run works on it, which keeps other runs away and
+  # leaves a record. Claude doesn't run here.
+  claim:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      ready: ${{ steps.next.outputs.ready }}
+      claimed: ${{ steps.claim.outputs.claimed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Build the factory command
+        run: go build -o factory ./cmd/factory
+
+      - name: Decide
+        id: next
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          ./factory change next "$PROVIDER" "$KIND" "$NUMBER" --json | tee next.json
+          jq -r '"ready: \(.ready), \(.reason)"' next.json >> "$GITHUB_STEP_SUMMARY"
+          repository=$(yq .repository "providers/$PROVIDER/profile.yaml")
+          {
+            echo "ready=$(jq -r 'if .ready then "true" else "" end' next.json)"
+            echo "owner=${repository%/*}"
+            echo "name=${repository#*/}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Create a token for the provider repository
+        id: token
+        if: steps.next.outputs.ready && inputs.kind == 'issue' && !inputs.dry-run
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.FACTORY_APP_CLIENT_ID }}
+          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+          owner: ${{ steps.next.outputs.owner }}
+          repositories: ${{ steps.next.outputs.name }}
+          permission-contents: read
+          permission-issues: write
+          permission-pull-requests: read
+
+      - name: Claim the issue
+        id: claim
+        if: steps.next.outputs.ready && inputs.kind == 'issue' && !inputs.dry-run
+        env:
+          GITHUB_TOKEN: ${{ steps.token.outputs.token }}
+        run: |
+          ./factory change claim "$PROVIDER" "$KIND" "$NUMBER"
+          echo "claimed=true" >> "$GITHUB_OUTPUT"
+
   work:
+    needs: claim
+    if: needs.claim.outputs.ready
     runs-on: ubuntu-latest
     timeout-minutes: 120
     permissions:
@@ -253,3 +313,48 @@ jobs:
           }
           publish --dry-run | tee -a "$GITHUB_STEP_SUMMARY"
           if [ -z "$DRY_RUN" ]; then publish; fi
+
+  # Says on the issue how the run ended, also if it failed.
+  finish:
+    needs: [claim, work, publish]
+    if: always() && needs.claim.outputs.claimed
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Build the factory command
+        run: go build -o factory ./cmd/factory
+
+      - name: Find the repository
+        id: next
+        run: |
+          repository=$(yq .repository "providers/$PROVIDER/profile.yaml")
+          echo "owner=${repository%/*}" >> "$GITHUB_OUTPUT"
+          echo "name=${repository#*/}" >> "$GITHUB_OUTPUT"
+
+      - name: Create a token for the provider repository
+        id: token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.FACTORY_APP_CLIENT_ID }}
+          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+          owner: ${{ steps.next.outputs.owner }}
+          repositories: ${{ steps.next.outputs.name }}
+          permission-contents: read
+          permission-issues: write
+          permission-pull-requests: read
+
+      - name: Finish the claim
+        env:
+          GITHUB_TOKEN: ${{ steps.token.outputs.token }}
+          OUTCOME: ${{ needs.work.result == 'success' && needs.publish.result || needs.work.result }}
+        run: ./factory change finish "$PROVIDER" "$KIND" "$NUMBER" --outcome "$OUTCOME"

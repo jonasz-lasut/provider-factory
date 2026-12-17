@@ -49,6 +49,8 @@ type cli struct {
 	} `cmd:"" help:"Triage and solve issues."`
 	Change struct {
 		Next    changeNextCmd    `cmd:"" help:"Show whether there's something to change for an issue or a pull request. Changes nothing."`
+		Claim   changeClaimCmd   `cmd:"" help:"Say on an issue that a run works on it, so that others leave it alone."`
+		Finish  changeFinishCmd  `cmd:"" help:"Say on an issue how the run that claimed it ended."`
 		Prompt  changePromptCmd  `cmd:"" help:"Print the instructions for the worker that solves an issue or answers the comments on a pull request."`
 		Publish changePublishCmd `cmd:"" help:"Publish the work: open the pull request, or add the commits and answer the comments."`
 	} `cmd:"" help:"Solve issues and revise pull requests."`

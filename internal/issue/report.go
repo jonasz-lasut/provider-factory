@@ -86,6 +86,9 @@ func Text(i Issue, maintainers Maintainers, bot string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# %s\n\nOpened by %s. Labels: %s\n\n%s\n", i.Title, by, strings.Join(i.Labels, ", "), i.Body)
 	for _, c := range i.Comments {
+		if claim.MatchString(c.Body) && strings.EqualFold(c.Author, bot) {
+			continue
+		}
 		fmt.Fprintf(&b, "\n---\nComment by %s:\n\n%s\n", role(c.Author), c.Body)
 	}
 	return b.String()

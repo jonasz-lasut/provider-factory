@@ -46,13 +46,15 @@ type Issue struct {
 	Assignees     []string
 	Labels        []string
 	Comments      []Comment
-	// HasPullRequest is true if the factory opened one for the issue before,
-	// whatever became of it.
-	HasPullRequest bool
+	// PullRequest is the one that the factory opened for the issue before, whatever
+	// became of it, or 0.
+	PullRequest int
 }
 
 // Comment is a comment on an issue.
 type Comment struct {
+	ID     int64
+	URL    string
 	Author string
 	Body   string
 	At     time.Time
@@ -83,7 +85,10 @@ var marker = regexp.MustCompile(`^<!-- factory:triage result=(high|low|informati
 func Digest(i Issue) string {
 	parts := []string{digest(i.Title, i.Body)}
 	for _, c := range i.Comments {
-		parts = append(parts, digest(c.Author, c.Body))
+		// A claim changes while the worker reads, and says nothing about the issue.
+		if !claim.MatchString(c.Body) {
+			parts = append(parts, digest(c.Author, c.Body))
+		}
 	}
 	return digest("", strings.Join(parts, "\n"))
 }
@@ -120,7 +125,7 @@ func Decide(i Issue, maintainers Maintainers, bot string) Decision {
 		return Decision{Leave, "it's closed"}
 	case len(i.Assignees) > 0:
 		return Decision{Leave, "it's assigned to " + strings.Join(i.Assignees, ", ")}
-	case i.HasPullRequest:
+	case i.PullRequest != 0:
 		return Decision{Leave, "the factory already opened a pull request for it"}
 	}
 
@@ -132,8 +137,8 @@ func Decide(i Issue, maintainers Maintainers, bot string) Decision {
 		return Decision{Triage, "its text changed since the triage"}
 	}
 
-	if by, ok := i.request(maintainers, at); ok {
-		return Decision{Implement, by + " asked for it"}
+	if c, ok := i.request(maintainers, at); ok {
+		return Decision{Implement, c.Author + " asked for it"}
 	}
 	for _, c := range i.Comments {
 		switch {
@@ -163,15 +168,21 @@ func (i Issue) triage(bot string) (result Result, text string, at time.Time, ok 
 	return result, text, at, ok
 }
 
-// request returns the maintainer who asked for a pull request after the triage from
+// Request returns the comment that asks for a pull request, if there's one.
+func (i Issue) Request(maintainers Maintainers, bot string) (Comment, bool) {
+	_, _, at, _ := i.triage(bot)
+	return i.request(maintainers, at)
+}
+
+// request returns the comment of the maintainer who asked for a pull request after the triage from
 // the given time. An older request could be for another text. Of several comments by
 // maintainers the last one counts, so a later one takes the request back.
-func (i Issue) request(maintainers Maintainers, triaged time.Time) (string, bool) {
+func (i Issue) request(maintainers Maintainers, triaged time.Time) (Comment, bool) {
 	var latest Comment
 	for _, c := range i.Comments {
 		if maintainers.Has(c.Author) && c.At.After(triaged) && !c.At.Before(latest.At) {
 			latest = c
 		}
 	}
-	return latest.Author, command.MatchString(strings.ReplaceAll(latest.Body, "\r\n", "\n"))
+	return latest, command.MatchString(strings.ReplaceAll(latest.Body, "\r\n", "\n"))
 }

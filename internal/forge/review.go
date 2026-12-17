@@ -126,3 +126,11 @@ func (g *GitHub) ReplyOnLine(ctx context.Context, number int, comment int64, bod
 	}
 	return nil
 }
+
+// EditComment replaces the text of a comment.
+func (g *GitHub) EditComment(ctx context.Context, comment int64, body string) error {
+	if _, _, err := g.client.Issues.UpdateComment(ctx, g.owner, g.name, comment, github.IssueCommentRequest{Body: body}); err != nil {
+		return fmt.Errorf("cannot edit comment %d: %w", comment, err)
+	}
+	return nil
+}

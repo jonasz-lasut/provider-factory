@@ -69,13 +69,17 @@ func (g *GitHub) Issue(ctx context.Context, number int) (issue.Issue, error) {
 		if err != nil {
 			return i, fmt.Errorf("cannot list the comments of issue %d: %w", number, err)
 		}
-		i.Comments = append(i.Comments, issue.Comment{Author: c.GetUser().GetLogin(), Body: c.GetBody(), At: c.GetCreatedAt().Time})
+		i.Comments = append(i.Comments, issue.Comment{
+			ID: c.GetID(), URL: c.GetHTMLURL(), Author: c.GetUser().GetLogin(), Body: c.GetBody(), At: c.GetCreatedAt().Time,
+		})
 	}
 	prs, _, err := g.client.PullRequests.List(ctx, g.owner, g.name,
 		&github.PullRequestListOptions{State: "all", Head: g.owner + ":" + issue.Branch(number)})
 	if err != nil {
 		return i, fmt.Errorf("cannot look for a pull request of issue %d: %w", number, err)
 	}
-	i.HasPullRequest = len(prs) > 0
+	if len(prs) > 0 {
+		i.PullRequest = prs[0].GetNumber()
+	}
 	return i, nil
 }

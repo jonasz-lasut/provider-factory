@@ -107,6 +107,9 @@ func (cmd pollCmd) tasks(ctx context.Context, c *cli, provider string, now time.
 			return tasks, err
 		}
 		d := issue.Decide(i, maintainers, bot)
+		if run, ok := i.ClaimedBy(bot, 0, now); ok {
+			d = issue.Decision{Action: issue.Wait, Reason: "run " + run + " works on it"}
+		}
 		fmt.Fprintf(os.Stderr, "%s issue %d: %s, %s\n", provider, number, d.Action, d.Reason)
 		switch d.Action {
 		case issue.Triage:

@@ -1,5 +1,5 @@
 ---
-description: Behaviour of uptest v2.2.0 that silently skips steps or can't work: update parameters, disabled import, time budget, random values, ProviderConfigs
+description: "Behaviour of uptest v2.2.0 that silently skips steps or can't work: update parameters, disabled import, time budget, random values, ProviderConfigs"
 tags: [task/e2e]
 verified: 2026-12-17
 sources:

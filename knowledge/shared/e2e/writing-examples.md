@@ -1,5 +1,5 @@
 ---
-description: Conventions for examples that survive a shared test account and parallel runs: names, references, deletion protection, scope parity
+description: "Conventions for examples that survive a shared test account and parallel runs: names, references, deletion protection, scope parity"
 tags: [task/e2e, task/config]
 verified: 2026-12-17
 ---

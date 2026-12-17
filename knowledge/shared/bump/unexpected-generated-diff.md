@@ -1,5 +1,5 @@
 ---
-description: Reasons for generated differences that have nothing to do with the change: a goimports built with another Go version, stale caches, renamed Go types
+description: "Reasons for generated differences that have nothing to do with the change: a goimports built with another Go version, stale caches, renamed Go types"
 tags: [task/bump, task/config]
 verified: 2026-12-17
 sources:

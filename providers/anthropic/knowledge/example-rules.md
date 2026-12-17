@@ -1,5 +1,5 @@
 ---
-description: Rules for examples of the Anthropic provider that the CRD schema doesn't tell: deletion protection, names that stay reserved, JSON strings, federation rules
+description: "Rules for examples of the Anthropic provider that the CRD schema doesn't tell: deletion protection, names that stay reserved, JSON strings, federation rules"
 tags: [task/e2e, task/config]
 verified: 2026-12-17
 ---

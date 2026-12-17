@@ -1,0 +1,11 @@
+# The fork that the factory is tested on.
+repository: jonasz-lasut/provider-upjet-anthropic
+branch: main
+package: ghcr.io/jonasz-lasut/provider-upjet-anthropic
+ciWorkflow: ci.yml
+publishWorkflow: publish-package.yml
+terraformProvider:
+  repository: anthropics/terraform-provider-anthropic
+  module: github.com/anthropics/terraform-provider-anthropic
+  versionVariable: TERRAFORM_PROVIDER_VERSION
+  commitVariable: TERRAFORM_PROVIDER_SHA

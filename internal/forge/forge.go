@@ -1,0 +1,209 @@
+// Package forge wraps the GitHub API calls of the factory.
+package forge
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+
+	"github.com/google/go-github/v93/github"
+)
+
+// GitHub is one repository on GitHub.
+type GitHub struct {
+	client      *github.Client
+	owner, name string
+}
+
+// New returns a client for a repository. Reading a public repository needs no
+// token.
+func New(owner, name, token string, opts ...github.ClientOptionsFunc) (*GitHub, error) {
+	if token != "" {
+		opts = append(opts, github.WithAuthToken(token))
+	}
+	client, err := github.NewClient(opts...)
+	if err != nil {
+		return nil, fmt.Errorf("cannot create GitHub client: %w", err)
+	}
+	return &GitHub{client: client, owner: owner, name: name}, nil
+}
+
+func notFound(err error) bool {
+	var e *github.ErrorResponse
+	return errors.As(err, &e) && e.Response.StatusCode == http.StatusNotFound
+}
+
+// Branch returns the head commit of a branch, or an empty string if it doesn't
+// exist.
+func (g *GitHub) Branch(ctx context.Context, name string) (string, error) {
+	ref, _, err := g.client.Git.GetRef(ctx, g.owner, g.name, "heads/"+name)
+	if notFound(err) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("cannot read branch %s: %w", name, err)
+	}
+	return ref.GetObject().GetSHA(), nil
+}
+
+// CreateBranch creates a branch.
+func (g *GitHub) CreateBranch(ctx context.Context, name, commit string) error {
+	if _, _, err := g.client.Git.CreateRef(ctx, g.owner, g.name, github.CreateRef{Ref: "refs/heads/" + name, SHA: commit}); err != nil {
+		return fmt.Errorf("cannot create branch %s: %w", name, err)
+	}
+	return nil
+}
+
+// FastForward moves a branch to a commit that contains its head. GitHub refuses
+// any other move.
+func (g *GitHub) FastForward(ctx context.Context, name, commit string) error {
+	if _, _, err := g.client.Git.UpdateRef(ctx, g.owner, g.name, "heads/"+name, github.UpdateRef{SHA: commit, Force: new(false)}); err != nil {
+		return fmt.Errorf("cannot fast-forward branch %s: %w", name, err)
+	}
+	return nil
+}
+
+// Tag returns the commit of a tag, or an empty string if it doesn't exist.
+func (g *GitHub) Tag(ctx context.Context, name string) (string, error) {
+	ref, _, err := g.client.Git.GetRef(ctx, g.owner, g.name, "tags/"+name)
+	if notFound(err) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("cannot read tag %s: %w", name, err)
+	}
+	if ref.GetObject().GetType() != "tag" {
+		return ref.GetObject().GetSHA(), nil
+	}
+	tag, _, err := g.client.Git.GetTag(ctx, g.owner, g.name, ref.GetObject().GetSHA())
+	if err != nil {
+		return "", fmt.Errorf("cannot read tag %s: %w", name, err)
+	}
+	return tag.GetObject().GetSHA(), nil
+}
+
+// CreateTag creates an annotated tag.
+func (g *GitHub) CreateTag(ctx context.Context, name, commit, message string) error {
+	tag, _, err := g.client.Git.CreateTag(ctx, g.owner, g.name, github.CreateTag{Tag: name, Message: message, Object: commit, Type: "commit"})
+	if err != nil {
+		return fmt.Errorf("cannot create tag %s: %w", name, err)
+	}
+	if _, _, err := g.client.Git.CreateRef(ctx, g.owner, g.name, github.CreateRef{Ref: "refs/tags/" + name, SHA: tag.GetSHA()}); err != nil {
+		return fmt.Errorf("cannot create tag %s: %w", name, err)
+	}
+	return nil
+}
+
+// LatestRun returns the newest run of a workflow for a commit. It reports false
+// if there's none.
+func (g *GitHub) LatestRun(ctx context.Context, workflow, commit string) (Run, bool, error) {
+	runs, _, err := g.client.Actions.ListWorkflowRunsByFileName(ctx, g.owner, g.name, workflow,
+		&github.ListWorkflowRunsOptions{HeadSHA: commit, ListOptions: github.ListOptions{PerPage: 1}})
+	if err != nil {
+		return Run{}, false, fmt.Errorf("cannot list runs of %s: %w", workflow, err)
+	}
+	if len(runs.WorkflowRuns) == 0 {
+		return Run{}, false, nil
+	}
+	return newRun(runs.WorkflowRuns[0]), true, nil
+}
+
+// Releases lists the tags of all releases that aren't drafts or pre-releases.
+func (g *GitHub) Releases(ctx context.Context) ([]string, error) {
+	var tags []string
+	for r, err := range g.client.Repositories.ListReleasesIter(ctx, g.owner, g.name, &github.ListOptions{PerPage: 100}) {
+		if err != nil {
+			return nil, fmt.Errorf("cannot list releases of %s/%s: %w", g.owner, g.name, err)
+		}
+		if !r.GetDraft() && !r.GetPrerelease() {
+			tags = append(tags, r.GetTagName())
+		}
+	}
+	return tags, nil
+}
+
+// HasRelease reports whether a tag has a GitHub release.
+func (g *GitHub) HasRelease(ctx context.Context, tag string) (bool, error) {
+	_, _, err := g.client.Repositories.GetReleaseByTag(ctx, g.owner, g.name, tag)
+	if notFound(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("cannot read release %s: %w", tag, err)
+	}
+	return true, nil
+}
+
+// PullRequestNotes returns GitHub's list of merged pull requests since a tag.
+func (g *GitHub) PullRequestNotes(ctx context.Context, tag, previous string) (string, error) {
+	req := github.GenerateNotesRequest{TagName: tag}
+	if previous != "" {
+		req.PreviousTagName = new(previous)
+	}
+	notes, _, err := g.client.Repositories.GenerateReleaseNotes(ctx, g.owner, g.name, req)
+	if err != nil {
+		return "", fmt.Errorf("cannot generate notes for %s: %w", tag, err)
+	}
+	return notes.Body, nil
+}
+
+// CreateRelease publishes a GitHub release for an existing tag.
+func (g *GitHub) CreateRelease(ctx context.Context, tag, body string, prerelease bool) error {
+	latest := "true"
+	if prerelease {
+		latest = "false"
+	}
+	_, _, err := g.client.Repositories.CreateRelease(ctx, g.owner, g.name, github.CreateReleaseRequest{
+		TagName: tag, Name: new(tag), Body: new(body), Prerelease: new(prerelease), MakeLatest: new(latest),
+	})
+	if err != nil {
+		return fmt.Errorf("cannot create release %s: %w", tag, err)
+	}
+	return nil
+}
+
+// Run is a workflow run.
+type Run struct {
+	ID         int64
+	Commit     string
+	Status     string
+	Conclusion string
+	URL        string
+}
+
+// Dispatch starts a workflow and returns the ID of its run.
+func (g *GitHub) Dispatch(ctx context.Context, workflow, ref string, inputs map[string]any) (int64, error) {
+	details, _, err := g.client.Actions.CreateWorkflowDispatchEventByFileName(ctx, g.owner, g.name, workflow,
+		github.CreateWorkflowDispatchEventRequest{Ref: ref, Inputs: inputs, ReturnRunDetails: new(true)})
+	if err != nil {
+		return 0, fmt.Errorf("cannot start %s: %w", workflow, err)
+	}
+	if details.GetWorkflowRunID() == 0 {
+		return 0, fmt.Errorf("cannot start %s: GitHub returned no run", workflow)
+	}
+	return details.GetWorkflowRunID(), nil
+}
+
+// Run reads a workflow run.
+func (g *GitHub) Run(ctx context.Context, id int64) (Run, error) {
+	run, _, err := g.client.Actions.GetWorkflowRunByID(ctx, g.owner, g.name, id)
+	if err != nil {
+		return Run{}, fmt.Errorf("cannot read run %d: %w", id, err)
+	}
+	return newRun(run), nil
+}
+
+func newRun(r *github.WorkflowRun) Run {
+	return Run{ID: r.GetID(), Commit: r.GetHeadSHA(), Status: r.GetStatus(), Conclusion: r.GetConclusion(), URL: r.GetHTMLURL()}
+}
+
+// Cancel stops a workflow run.
+func (g *GitHub) Cancel(ctx context.Context, id int64) error {
+	_, err := g.client.Actions.CancelWorkflowRunByID(ctx, g.owner, g.name, id)
+	var accepted *github.AcceptedError
+	if err != nil && !errors.As(err, &accepted) {
+		return fmt.Errorf("cannot cancel run %d: %w", id, err)
+	}
+	return nil
+}

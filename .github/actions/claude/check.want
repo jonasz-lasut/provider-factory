@@ -1,0 +1,15 @@
+credentials in the environment: 
+credentials of other processes: 
+read the sign-in token: no
+become root: no
+write to the home directory: no
+write to the runner's files: no
+write to the Go module cache: yes
+write to the build cache: yes
+commit: yes
+change the git configuration: no
+reach the Go module proxy: yes
+reach GitHub with git: yes
+reach another host: no
+use a unix socket: yes
+listen on localhost: yes

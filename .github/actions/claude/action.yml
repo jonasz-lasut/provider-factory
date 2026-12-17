@@ -1,0 +1,86 @@
+name: Run Claude
+description: >-
+  Runs Claude Code in a directory. Its commands can only write to that directory
+  and the Go caches, reach the hosts in settings.json, and see no credentials.
+  It signs in with the identity of the workflow, so the job needs the permission
+  id-token write, and there's no API key.
+
+inputs:
+  directory:
+    description: Absolute path of the directory to work in.
+    required: true
+  prompt-file:
+    description: Absolute path of the prompt.
+    required: true
+  schema:
+    description: JSON schema of the answer.
+    required: true
+  model:
+    description: Model ID.
+    required: true
+  budget:
+    description: Most that the run may cost, in USD.
+    required: true
+  tools:
+    description: Tools that Claude can use.
+    default: Bash,Read,Edit,Write,Glob,Grep
+  federation-rule-id:
+    description: Rule that trusts the identity of the workflow.
+    required: true
+  organization-id:
+    description: Anthropic organization.
+    required: true
+  service-account-id:
+    description: Service account that Claude runs as.
+    required: true
+  workspace-id:
+    description: Workspace that pays.
+    required: true
+
+outputs:
+  answer:
+    description: The answer as JSON.
+    value: ${{ steps.claude.outputs.structured_output }}
+  log:
+    description: Path of the log.
+    value: ${{ steps.claude.outputs.execution_file }}
+
+runs:
+  using: composite
+  steps:
+    - name: Prepare the sandbox
+      id: sandbox
+      shell: bash
+      run: |
+        sudo apt-get update -qq
+        sudo apt-get install -y -qq --no-install-recommends bubblewrap socat > /dev/null
+        # Ubuntu doesn't let bubblewrap create user namespaces otherwise.
+        sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0
+        # Only paths that exist can be opened for writing.
+        mkdir -p ~/go/pkg ~/.cache
+        echo "settings=$GITHUB_ACTION_PATH/settings.json" >> "$GITHUB_OUTPUT"
+
+    - name: Run Claude
+      id: claude
+      uses: anthropics/claude-code-action/base-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
+      env:
+        CLAUDE_WORKING_DIR: ${{ inputs.directory }}
+        CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1"
+        BASH_DEFAULT_TIMEOUT_MS: "900000"
+        BASH_MAX_TIMEOUT_MS: "1800000"
+      with:
+        anthropic_federation_rule_id: ${{ inputs.federation-rule-id }}
+        anthropic_organization_id: ${{ inputs.organization-id }}
+        anthropic_service_account_id: ${{ inputs.service-account-id }}
+        anthropic_workspace_id: ${{ inputs.workspace-id }}
+        prompt_file: ${{ inputs.prompt-file }}
+        claude_args: >-
+          --model ${{ inputs.model }}
+          --max-budget-usd ${{ inputs.budget }}
+          --tools ${{ inputs.tools }}
+          --allowedTools Bash,Read,Glob,Grep
+          --permission-mode acceptEdits
+          --settings ${{ steps.sandbox.outputs.settings }}
+          --setting-sources project
+          --strict-mcp-config
+          --json-schema '${{ inputs.schema }}'

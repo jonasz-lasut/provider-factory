@@ -53,12 +53,11 @@ jobs:
 
       - name: Build the factory command
         run: |
-          mv factory-source "$RUNNER_TEMP/factory"
-          cd "$RUNNER_TEMP/factory"
+          cd factory-source
           mkdir -p "$RUNNER_TEMP/bin"
           go build -o "$RUNNER_TEMP/bin/factory" ./cmd/factory
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
-          echo "FACTORY_HOME=$RUNNER_TEMP/factory" >> "$GITHUB_ENV"
+          echo "FACTORY_HOME=$PWD" >> "$GITHUB_ENV"
           echo "WORK=$RUNNER_TEMP/work" >> "$GITHUB_ENV"
           mkdir -p "$RUNNER_TEMP/work"
 
@@ -133,33 +132,24 @@ jobs:
         id: claude
         if: steps.next.outputs.version
         timeout-minutes: 75
-        uses: anthropics/claude-code-action/base-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
-        env:
-          CLAUDE_WORKING_DIR: ${{ github.workspace }}/provider
-          CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1"
-          BASH_DEFAULT_TIMEOUT_MS: "900000"
-          BASH_MAX_TIMEOUT_MS: "1800000"
+        uses: ./factory-source/.github/actions/claude
         with:
-          anthropic_federation_rule_id: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
-          anthropic_organization_id: ${{ secrets.ANTHROPIC_ORGANIZATION_ID }}
-          anthropic_service_account_id: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
-          anthropic_workspace_id: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
-          prompt_file: ${{ steps.prompt.outputs.file }}
-          claude_args: >-
-            --model ${{ inputs.model }}
-            --max-budget-usd ${{ inputs.budget }}
-            --tools Bash,Read,Edit,Write,Glob,Grep
-            --allowedTools Bash,Read,Edit,Write,Glob,Grep
-            --setting-sources project
-            --strict-mcp-config
-            --json-schema '${{ steps.prompt.outputs.schema }}'
+          directory: ${{ github.workspace }}/provider
+          prompt-file: ${{ steps.prompt.outputs.file }}
+          schema: ${{ steps.prompt.outputs.schema }}
+          model: ${{ inputs.model }}
+          budget: ${{ inputs.budget }}
+          federation-rule-id: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
+          organization-id: ${{ secrets.ANTHROPIC_ORGANIZATION_ID }}
+          service-account-id: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
+          workspace-id: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
 
       - name: Pack the result
         id: pack
         if: always() && steps.claude.outcome != 'skipped'
         env:
-          REPORT: ${{ steps.claude.outputs.structured_output }}
-          LOG: ${{ steps.claude.outputs.execution_file }}
+          REPORT: ${{ steps.claude.outputs.answer }}
+          LOG: ${{ steps.claude.outputs.log }}
           BRANCH: ${{ steps.next.outputs.branch }}
         run: |
           mkdir -p result

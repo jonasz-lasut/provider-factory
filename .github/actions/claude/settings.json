@@ -1,0 +1,33 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(//proc/**)",
+      "Read(//home/runner/work/_temp/claude-workload-identity/**)"
+    ]
+  },
+  "sandbox": {
+    "enabled": true,
+    "failIfUnavailable": true,
+    "allowUnsandboxedCommands": false,
+    "filesystem": {
+      "allowWrite": ["~/go/pkg", "~/.cache"],
+      "denyRead": ["/home/runner/work/_temp/claude-workload-identity"]
+    },
+    "network": {
+      "strictAllowlist": true,
+      "allowAllUnixSockets": true,
+      "allowedDomains": [
+        "proxy.golang.org",
+        "sum.golang.org",
+        "storage.googleapis.com",
+        "github.com",
+        "api.github.com",
+        "*.githubusercontent.com",
+        "releases.hashicorp.com",
+        "registry.terraform.io",
+        "dl.k8s.io",
+        "cdn.dl.k8s.io"
+      ]
+    }
+  }
+}

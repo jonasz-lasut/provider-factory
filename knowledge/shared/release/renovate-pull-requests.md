@@ -1,16 +1,10 @@
 ---
-description: Which Renovate pull requests can merge on their own, why auto-merge needs required checks first, and the known ways they go red
+description: Which Renovate pull requests need a closer look before a maintainer merges them, and the known ways they go red
 tags: [task/renovate]
 verified: 2026-12-17
-sources:
-  - https://docs.renovatebot.com/key-concepts/automerge/
 ---
 
-**Auto-merge needs required checks.** GitHub's auto-merge waits only for checks that a
-ruleset or branch protection requires. Without them it merges at once. Set the
-required checks first, then allow auto-merge.
-
-**Not on its own:**
+A maintainer merges them by hand. Green CI isn't enough for:
 - a minor update of a `0.x` dependency: breaking by convention, although Renovate
   calls it minor;
 - major updates;

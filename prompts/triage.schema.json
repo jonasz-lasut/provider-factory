@@ -1,0 +1,15 @@
+{
+  "type": "object",
+  "properties": {
+    "result": {"enum": ["high", "low", "information", "answer"]},
+    "kind": {"enum": ["bug", "enhancement", "documentation", "question"]},
+    "newResource": {"type": "boolean"},
+    "blocked": {"type": "boolean"},
+    "goodFirstIssue": {"type": "boolean"},
+    "comment": {"type": "string"},
+    "change": {"type": "string"},
+    "notes": {"type": "string"}
+  },
+  "required": ["result", "kind", "newResource", "blocked", "goodFirstIssue", "comment"],
+  "additionalProperties": false
+}

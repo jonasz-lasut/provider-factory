@@ -179,8 +179,21 @@ func (g *GitHub) CreatePullRequest(ctx context.Context, branch, base, title, bod
 
 // AddLabels adds labels to an issue or a pull request.
 func (g *GitHub) AddLabels(ctx context.Context, number int, labels ...string) error {
+	if len(labels) == 0 {
+		return nil
+	}
 	if _, _, err := g.client.Issues.AddLabelsToIssue(ctx, g.owner, g.name, number, labels); err != nil {
 		return fmt.Errorf("cannot label %d: %w", number, err)
+	}
+	return nil
+}
+
+// RemoveLabels removes labels from an issue or a pull request.
+func (g *GitHub) RemoveLabels(ctx context.Context, number int, labels ...string) error {
+	for _, l := range labels {
+		if _, err := g.client.Issues.RemoveLabelForIssue(ctx, g.owner, g.name, number, l); err != nil && !notFound(err) {
+			return fmt.Errorf("cannot remove the label %s from %d: %w", l, number, err)
+		}
 	}
 	return nil
 }

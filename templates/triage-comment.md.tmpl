@@ -1,0 +1,27 @@
+{{- /*
+Comment on an issue after its triage. A provider can replace this file with its
+own providers/<name>/triage-comment.md.tmpl.
+*/ -}}
+{{ .Report.Comment }}
+
+{{ with .Report.Change }}
+### Proposed change
+
+{{ . }}
+{{ end }}
+
+{{ with .Report.Notes }}
+### For a maintainer
+
+{{ . }}
+{{ end }}
+
+---
+
+This is an automated triage.
+{{- if eq .Report.Result "high" }}
+{{- if .Maintainer }} The factory opens a pull request with the proposed change.
+{{- else }} A maintainer can approve the proposed change with the label `{{ .ApprovedLabel }}`, and the factory opens a pull request for it.{{ end }}
+{{- else if eq .Report.Result "low" }} A maintainer takes a look next.
+{{- else if eq .Report.Result "information" }} Please add what's missing in a comment.
+{{- else }} If this doesn't answer it, a maintainer takes a look.{{ end }}

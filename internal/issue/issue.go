@@ -69,6 +69,15 @@ func Marker(r Result, title, body string) string {
 // quote from the issue.
 var marker = regexp.MustCompile(`^<!-- factory:triage result=(high|low|information|answer) text=([0-9a-f]{64}) -->`)
 
+// Digest identifies everything that a worker reads about an issue.
+func Digest(i Issue) string {
+	parts := []string{digest(i.Title, i.Body)}
+	for _, c := range i.Comments {
+		parts = append(parts, digest(c.Author, c.Body))
+	}
+	return digest("", strings.Join(parts, "\n"))
+}
+
 func digest(title, body string) string {
 	sum := sha256.Sum256([]byte(title + "\x00" + body))
 	return hex.EncodeToString(sum[:])

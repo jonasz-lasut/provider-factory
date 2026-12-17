@@ -107,6 +107,7 @@ func TestWrite(t *testing.T) {
 		"POST /repos/o/r/pulls":                                   `{"number":5}`,
 		"POST /repos/o/r/issues/5/labels":                         `[]`,
 		"POST /repos/o/r/issues/5/comments":                       `{}`,
+		"DELETE /repos/o/r/issues/5/labels/a":                     `[]`,
 		"POST /repos/o/r/actions/workflows/p.yml/dispatches":      `{"workflow_run_id":7}`,
 		"POST /repos/o/r/actions/workflows/silent.yml/dispatches": `{}`,
 	}
@@ -140,6 +141,11 @@ func TestWrite(t *testing.T) {
 			write: func(g *GitHub) error { return g.AddLabels(t.Context(), 5, "a", "b") },
 			want:  want{Writes: []string{`POST /repos/o/r/issues/5/labels ["a","b"]`}},
 		},
+		"RemoveLabels": {
+			write: func(g *GitHub) error { return g.RemoveLabels(t.Context(), 5, "a", "gone") },
+			want:  want{Writes: []string{"DELETE /repos/o/r/issues/5/labels/a ", "DELETE /repos/o/r/issues/5/labels/gone "}},
+		},
+		"NoLabels": {write: func(g *GitHub) error { return g.AddLabels(t.Context(), 5) }},
 		"Comment": {
 			write: func(g *GitHub) error { return g.Comment(t.Context(), 5, "b") },
 			want:  want{Writes: []string{`POST /repos/o/r/issues/5/comments {"body":"b"}`}},

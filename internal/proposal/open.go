@@ -42,6 +42,15 @@ func LoadWritten(path string) (Written, error) {
 	if err := d.Decode(&w); err != nil {
 		return w, fmt.Errorf("cannot parse the report: %w", err)
 	}
+	texts := []*string{&w.Summary, &w.Upgrade, &w.Tested}
+	for i := range w.Open {
+		texts = append(texts, &w.Open[i])
+	}
+	for _, text := range texts {
+		if *text, err = render.Safe(*text); err != nil {
+			return w, fmt.Errorf("cannot publish the report: %w", err)
+		}
+	}
 	if w.Summary == "" || w.Tested == "" {
 		return w, errors.New("the report needs a summary and what was tested")
 	}

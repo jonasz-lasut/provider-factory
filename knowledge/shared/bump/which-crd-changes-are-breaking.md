@@ -29,6 +29,6 @@ required parameter`. Compare those rules, or a field that became required is mis
 A changed default or a value that upstream stops accepting leaves the CRD as it is.
 Look for both in the upstream changelog.
 
-**How to apply:** a breaking change gets the label `needs:maintainer-intervention`
-and isn't merged by the factory, also when every check is green. The pull request
-names each affected kind, the field, and whether it's in `spec`, `status` or both.
+**How to apply:** the pull request names each affected kind, the field, and whether
+it's in `spec`, `status` or both. The maintainer who approves it decides whether the
+break is acceptable.

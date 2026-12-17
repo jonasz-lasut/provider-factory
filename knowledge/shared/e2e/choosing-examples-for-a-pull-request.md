@@ -1,37 +1,40 @@
 ---
-description: How to turn the changed CRDs of a pull request into /test-examples runs that cover every testable change and don't conflict with each other
-tags: [task/e2e, task/bump]
+description: What the example selection covers on its own, when to name a resource yourself, and how the denylist keeps costly examples out of the automatic tests
+tags: [task/e2e, task/bump, task/triage]
 verified: 2026-12-17
 sources:
   - https://github.com/crossplane/uptest
 ---
 
-**Select**
-1. List the changed cluster-scoped CRDs and drop those that differ only in
-   descriptions.
-2. Take the example whose **first** document has that kind and group. File names can
-   mislead.
-3. Drop every file in which **any** manifest has
-   `upjet.upbound.io/manual-intervention`. uptest skips only the annotated manifest
-   and tests the rest, which looks like a pass for something that wasn't tested. If
-   all manifests are annotated, the run fails.
-4. Drop examples whose credentials the repository doesn't have.
-5. Drop an example whose resources another chosen file contains with the same spec.
+The factory starts the end-to-end tests of its own pull requests.
+`factory examples select <provider> <base> <head>` prints the comments to post.
 
-Run the namespaced variant as well when the change touches scope-specific code.
+**What it does**
+- A kind is tested when its CRD, its reconciler settings or one of its examples
+  changed. All cluster-scoped examples of the kind run.
+- Files that define the same object go into separate runs, because uptest applies all
+  files of a run together.
+- An example doesn't run if any of its manifests has
+  `upjet.upbound.io/manual-intervention`, or if the denylist names it.
 
-**Group.** All files of one comment are applied together in one cluster, as one
-test. Two files must not define the same object. Compare, for every document:
-- kind, namespace and `metadata.name`, Secrets included;
-- kind and `crossplane.io/external-name`;
-- kind and a literal `spec.forProvider.name`: two objects can have different
-  Kubernetes names and still collide in the API.
+**What it can't see:** a change of hand-written Go, such as a client or an external
+name. Name the affected kinds with `--resource=Kind.group`.
 
-Files that share an object go into separate runs. Runs at the same time share the
-test account, so the same comparison applies across them.
+**The denylist** is `.factory/test-examples-denylist.yaml` in the provider
+repository. It's for examples that work but mustn't start on their own: costly
+resources such as databases or Kafka clusters, and credentials that the test
+repository doesn't have.
 
-Put a new or doubtful example in a run of its own: one resource that can't be
-created blocks the whole group until the timeout.
+```yaml
+examples:
+- path: examples/cluster/msk/
+  reason: A Kafka cluster costs too much to create for every pull request.
+```
 
-**Report** which changed kinds weren't tested, and why. If that list contains a kind
-with a functional change, label the pull request `needs:maintainer-intervention`.
+A path is a glob, and a trailing slash covers a directory. The version on the main
+branch counts, so a pull request can't lift its own ban. A maintainer can still start
+a denied example with a comment.
+
+If a changed kind isn't tested, label the pull request
+`needs:maintainer-intervention` and list the kind with the reason. The other examples
+still run.

@@ -9,9 +9,8 @@ many releases as are pending. Never cross a major version in the same pull reque
 When the current major version has nothing newer, the next bump goes to the first
 release of the next major version and to nothing beyond it.
 
-Only one bump is open at a time. Releases that appear meanwhile wait, also while the
-open one is labelled `needs:maintainer-intervention`, and the next bump takes them
-together.
+Only one bump is open at a time. Releases that appear meanwhile wait until it's merged
+or closed, and the next bump takes them together.
 
 **How to apply**
 - Order releases by semantic version, not by publication date. Skip drafts and

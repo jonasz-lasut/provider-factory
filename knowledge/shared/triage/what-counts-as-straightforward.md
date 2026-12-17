@@ -1,10 +1,13 @@
 ---
-description: Limits for the issues the factory solves with a pull request of its own, and the signs that an issue needs a maintainer or more information
+description: Which issues the factory looks at, when it opens a pull request, and the signs that an issue needs a maintainer or more information
 tags: [task/triage]
 verified: 2026-12-17
 ---
 
-**Straightforward** means all of these hold:
+**Only unassigned issues.** An assignee means that somebody works on it. Leave the
+issue alone, also when it was assigned after the triage started.
+
+**High confidence** means all of these hold, and the factory opens a pull request:
 - the cause is found in this repository, with evidence, not only suspected;
 - the fix is in `config/`, `examples/`, the docs or a small hand-written piece of Go;
 - the CRDs change only by additions, or not at all;
@@ -13,8 +16,10 @@ verified: 2026-12-17
 Typical: a missing reference, a resource that upstream has and the provider doesn't
 list, a field to skip in late initialization, a wrong example, a README error.
 
-**Needs a maintainer:** breaking changes, authentication and credentials, workflows
-and releases, upjet itself, another API version, anything that can't be tested.
+**Lower confidence:** no pull request. Comment with what was checked and what's still
+open, and add `needs:maintainer-intervention`. That includes breaking changes,
+authentication and credentials, workflows and releases, upjet itself, another API
+version, and anything that can't be tested.
 
 **Needs information:** no provider version, no manifest, or no error text, and the
 issue can't be understood without it. Ask once, for exactly what's missing.
